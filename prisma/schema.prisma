@@ -1,0 +1,260 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  STAFF
+  OWNER
+  AGENT
+  SECURITY
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PropertyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum NocRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String
+  email        String     @unique
+  phone        String?
+  passwordHash String
+  role         Role
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+
+  owner                 Owner?
+  agent                 Agent?
+  decidedAccessRequests AccessRequest[]
+  requestedAccessRequests AccessRequest[] @relation("AccessRequestRequester")
+  verifiedVisits        Visit[]
+  reviewedNocRequests   NocRequest[]
+  documents             Document[]
+  auditLogs             AuditLog[]
+  notifications         Notification[]
+  sessions              AuthSession[]
+
+  @@index([role, status])
+}
+
+model AuthSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  refreshHash String
+  expiresAt   DateTime  @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model AuthThrottle {
+  id        String   @id
+  attempts  Int      @default(1)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model Owner {
+  userId  String  @id @db.Uuid
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  details String?
+
+  properties  Property[]
+  nocRequests NocRequest[]
+}
+
+model Agent {
+  userId        String    @id @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  agency        String
+  licenseNo     String
+  licenseExpiry DateTime? @db.Date
+  verified      Boolean   @default(false)
+
+  accessRequests AccessRequest[]
+}
+
+model Property {
+  id                 String         @id @default(uuid()) @db.Uuid
+  ownerId            String         @db.Uuid
+  owner              Owner          @relation(fields: [ownerId], references: [userId], onDelete: Restrict)
+  unitNo             String
+  building           String
+  type               String
+  status             PropertyStatus @default(ACTIVE)
+  accessInstructions String?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+
+  accessRequests AccessRequest[]
+  nocRequests    NocRequest[]
+
+  @@index([ownerId, status])
+  @@index([status])
+}
+
+model AccessRequest {
+  id             String              @id @default(uuid()) @db.Uuid
+  propertyId     String              @db.Uuid
+  property       Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  agentId        String?             @db.Uuid
+  agent          Agent?              @relation(fields: [agentId], references: [userId], onDelete: Restrict)
+  requestedById  String              @db.Uuid
+  requestedBy    User                @relation("AccessRequestRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  visitorName    String
+  visitorPhone   String?
+  visitorIdRef   String?
+  startAt        DateTime            @db.Timestamptz(3)
+  endAt          DateTime            @db.Timestamptz(3)
+  purpose        String
+  status         AccessRequestStatus @default(PENDING)
+  decidedBy      String?             @db.Uuid
+  decidedByUser  User?               @relation(fields: [decidedBy], references: [id], onDelete: Restrict)
+  decisionReason String?
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(3)
+
+  visit Visit?
+
+  @@index([propertyId, startAt])
+  @@index([agentId, startAt])
+  @@index([requestedById, startAt])
+  @@index([status, startAt])
+  @@index([startAt])
+  @@index([decidedBy])
+}
+
+model Visit {
+  id              String        @id @default(uuid()) @db.Uuid
+  accessRequestId String        @unique @db.Uuid
+  accessRequest   AccessRequest @relation(fields: [accessRequestId], references: [id], onDelete: Restrict)
+  checkInAt       DateTime      @default(now()) @db.Timestamptz(3)
+  checkOutAt      DateTime?     @db.Timestamptz(3)
+  verifiedBy      String        @db.Uuid
+  verifier        User          @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
+  notes           String?
+  outcome         String?
+  feedback        String?
+
+  @@index([verifiedBy])
+  @@index([checkInAt])
+}
+
+model NocRequest {
+  id          String           @id @default(uuid()) @db.Uuid
+  propertyId  String           @db.Uuid
+  property    Property         @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  ownerId     String           @db.Uuid
+  owner       Owner            @relation(fields: [ownerId], references: [userId], onDelete: Restrict)
+  type        String
+  details     String
+  status      NocRequestStatus @default(PENDING)
+  reviewedBy  String?          @db.Uuid
+  reviewer    User?            @relation(fields: [reviewedBy], references: [id], onDelete: Restrict)
+  reviewNotes String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+
+  @@index([propertyId])
+  @@index([ownerId, status])
+  @@index([status, createdAt])
+  @@index([reviewedBy])
+}
+
+model DocumentCategory {
+  entityType String
+  code       String
+  label      String
+  sortOrder  Int     @default(0)
+  isActive   Boolean @default(true)
+
+  documents Document[]
+
+  @@id([entityType, code])
+  @@index([entityType, isActive, sortOrder])
+}
+
+model Document {
+  id               String           @id @default(uuid()) @db.Uuid
+  entityType       String
+  entityId         String           @db.Uuid
+  categoryCode     String           @map("type")
+  category         DocumentCategory @relation(fields: [entityType, categoryCode], references: [entityType, code], onDelete: Restrict, onUpdate: Restrict)
+  label            String?
+  storageKey       String?          @unique
+  originalFileName String?
+  mimeType         String?
+  sizeBytes        Int?
+  /// Carried forward from the initial schema. New uploads use a private storage key.
+  legacyUrl        String?          @map("url")
+  uploadedBy       String           @db.Uuid
+  uploader         User             @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@index([entityType, categoryCode])
+  @@index([uploadedBy])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @db.Uuid
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action     String
+  entityType String
+  entityId   String   @db.Uuid
+  before     Json?
+  after      Json?
+  ip         String?  @db.Inet
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type      String
+  payload   Json
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, readAt])
+}

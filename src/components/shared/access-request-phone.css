@@ -1,0 +1,61 @@
+.access-request-phone.react-tel-input input.form-control {
+  width: 100%;
+  height: 2.5rem;
+  border: 1px solid transparent;
+  border-bottom-color: var(--input);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+}
+
+.access-request-phone.react-tel-input input.form-control:focus-visible {
+  border-bottom-color: var(--ring);
+}
+
+.access-request-phone.react-tel-input input.form-control[aria-invalid="true"] {
+  border-bottom-color: var(--destructive);
+}
+
+.access-request-phone.react-tel-input .flag-dropdown,
+.access-request-phone.react-tel-input .flag-dropdown.open,
+.access-request-phone.react-tel-input .selected-flag,
+.access-request-phone.react-tel-input .selected-flag:hover,
+.access-request-phone.react-tel-input .selected-flag:focus {
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.access-request-phone.react-tel-input .selected-flag:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.access-request-phone.react-tel-input .country-list {
+  max-width: min(18.75rem, calc(100vw - 4rem));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+.access-request-phone.react-tel-input .country-list .country:hover,
+.access-request-phone.react-tel-input .country-list .country.highlight {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.access-request-phone.react-tel-input .country-list .country .dial-code {
+  color: var(--muted-foreground);
+}
+
+.access-request-phone.react-tel-input .country-list .search,
+.access-request-phone.react-tel-input .country-list .search-box {
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+.access-request-phone.react-tel-input .country-list .search-box {
+  border-color: var(--input);
+  border-radius: var(--radius);
+}

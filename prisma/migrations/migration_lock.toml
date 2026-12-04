@@ -1,0 +1,2 @@
+# This file should be committed with the Prisma migrations.
+provider = "postgresql"
