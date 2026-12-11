@@ -35,7 +35,7 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Request cards show the requester's name where relevant
 - ☑ Optional visitor Emirates ID and passport uploads on access requests, with private staff access
 - ☑ Optional visitor phone includes a country picker, with validated international numbers saved in E.164 format
-- ☑ Staff: approve or reject with reason
+- ☑ Staff: approve or reject with reason, with specific approval messages for ended visits and inactive properties or owners
 - ☑ Check-in and check-out, visitor ID, notes
 - ☑ Owner: visit timeline per property
 - ☑ Audit log written on every change
@@ -47,8 +47,9 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Private document access and append-only audit records for submissions, uploads, and decisions
 
 ## Phase 5: Notifications and passes
-- ☐ Email notifications
-- ☐ QR or PIN pass for approved visits
+- ☑ Email decisions for access and NOC requests, with an audited queue and retry worker
+- ☑ Requester-only visit PIN for approved visits, with verification at check-in
+- ☐ Configure live SMTP and schedule the email retry worker
 - ☐ WhatsApp notifications (optional)
 
 ## Phase 6: Reports and hardening
@@ -58,4 +59,4 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☐ Deployment
 
 ## Current focus
-Phases 3 and 4 are complete. Phase 5 is pending.
+Phase 5 code is complete. Live email delivery awaits SMTP configuration and a scheduled retry worker. Phase 6 is pending.

@@ -28,6 +28,14 @@ For a new database, set `BOOTSTRAP_ADMIN_EMAIL` in the shell and run `npm run db
 
 `npm run db:migrate` applies the checked-in migrations to the database configured in `.env`. For schema changes, create a new migration with `npm exec -- prisma migrate dev --name <change>` on a development database. For Prisma Studio, run `npm exec -- prisma studio`.
 
+### Visit passes and decision email
+
+The requester sees an eight-digit PIN on the approved access request. Staff or Security enter it with the visitor ID when checking in. Check-in is limited to the approved visit window and consumes the pass. Rotating `AUTH_SECRET` changes the PINs for outstanding requests.
+
+Set `APP_URL`, `SMTP_HOST`, `SMTP_FROM`, and the SMTP credentials in the server environment to deliver access and NOC decision emails. The default SMTP port is 587 with STARTTLS. Port 465 uses TLS from connection start. The app attempts delivery after saving a decision.
+
+To process retries and any queued decisions, schedule a request every minute to `POST /api/internal/notifications` with `Authorization: Bearer <NOTIFICATIONS_SECRET>`. Set `NOTIFICATIONS_SECRET` to a random value of at least 32 characters using letters, digits, underscores, or hyphens. Delivery retries up to five attempts and records the result in the audit log.
+
 ## Checks
 
 ```sh

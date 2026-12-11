@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { canApproveRequest, canCheckIn, canCheckOut } from "./access-policy";
+import { canCheckIn, canCheckOut, getApprovalError } from "./access-policy";
 
 const now = new Date("2026-12-04T12:00:00.000Z");
 const window = { startAt: new Date("2026-12-04T11:00:00.000Z"), endAt: new Date("2026-12-04T13:00:00.000Z") };
 
 describe("access request and visit transitions", () => {
-  it("approves only active property windows that have not ended", () => {
-    expect(canApproveRequest({ endAt: window.endAt, propertyActive: true, ownerActive: true }, now)).toBe(true);
-    expect(canApproveRequest({ endAt: now, propertyActive: true, ownerActive: true }, now)).toBe(false);
-    expect(canApproveRequest({ endAt: window.endAt, propertyActive: false, ownerActive: true }, now)).toBe(false);
+  it("allows active requests and explains each approval blocker", () => {
+    const active = { endAt: window.endAt, propertyActive: true, ownerActive: true };
+    expect(getApprovalError(active, now)).toBeUndefined();
+    expect(getApprovalError({ ...active, endAt: now }, now)).toContain("visit window has ended");
+    expect(getApprovalError({ ...active, propertyActive: false }, now)).toBe("The property is inactive.");
+    expect(getApprovalError({ ...active, ownerActive: false }, now)).toBe("The property owner's account is inactive.");
   });
 
   it("never checks in without an approved, unused request inside its window", () => {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest } from "@/lib/services/access";
+import { scheduleDecisionEmail } from "@/lib/services/decision-email";
 import { checkInSchema, checkOutSchema, decisionSchema, requestSchema } from "@/lib/validators/access";
 import { RegistrationError } from "@/lib/services/registration-error";
 
@@ -37,7 +38,9 @@ export async function decisionAction(_state: WorkflowState, form: FormData): Pro
   if (!actor || !["STAFF", "SUPER_ADMIN"].includes(actor.role)) return { message: "A staff session is required." };
   const parsed = decisionSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return invalid(parsed.error.issues);
-  try { await decideAccessRequest(actor, parsed.data); } catch (error) { return failure(error); }
+  let notificationId;
+  try { notificationId = await decideAccessRequest(actor, parsed.data); } catch (error) { return failure(error); }
+  scheduleDecisionEmail(notificationId);
   refreshWorkflows();
   return { saved: true };
 }

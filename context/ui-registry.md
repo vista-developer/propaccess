@@ -36,10 +36,10 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | StatCard | admin dashboard | ☐ |
 | RequestStatusBadge (maps status to badge) | access requests and visits | ☑ |
 | DataList / ListRow | dashboard, lists | ☐ |
-| AccessRequestRow (with Approve / Reject) | agent and staff requests, visit lists | ☑ |
+| AccessRequestRow (with Approve / Reject and requester PIN) | agent, owner, and staff requests, visit lists | ☑ |
 | AccessRequestForm | Agent, Owner, and Super Admin portals | ☑ |
 | DecisionDialog | staff request decisions | ☑ |
-| VisitDialog (check-in and check-out) | staff and security visits | ☑ |
+| VisitDialog (PIN check-in and check-out) | staff and security visits | ☑ |
 | VisitTimeline | owner property page | ☑ |
 | PageNav | request, visit, NOC, and owner history lists | ☑ |
 | PropertyCard | owner portal, properties | ☑ |
@@ -127,9 +127,13 @@ Pattern notes: Keep page titles in the portal top bar. Show status as a text Bad
 
 The shared access request form is reused by Agents, Owners, and Super Admins. Owner property choices and submissions are scoped to their own properties. Request rows display the requester's name where relevant.
 
+The approval dialog explains when a visit window has ended and asks the reviewer to request a new time. It also identifies an inactive property or owner account.
+
 Visitor phone uses a searchable country picker styled with the form input and popover tokens. It defaults to the UAE and shows validation errors below the field.
 
 The access request form reuses DocumentUploader for optional Emirates ID and passport files. Authorized staff see download links on the request row.
 
 NOC requests use the portal top bar, stock status badges, and the shared pagination and document controls. Owners select a property and enter a request type and details. Staff review pending requests in a stock Dialog. The list shows the resulting status and any review notes.
+
+The requester’s approved card shows the visit PIN with a Lucide key icon and a stock outline Badge in Geist Mono. Check-in uses the existing Dialog with a labeled numeric PIN input and inline errors. The PIN input appears only for check-in.
 

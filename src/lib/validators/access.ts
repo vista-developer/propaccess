@@ -26,6 +26,7 @@ export const decisionSchema = z.object({
 
 export const checkInSchema = z.object({
   requestId: requestIdSchema,
+  pin: z.string().regex(/^[0-9]{8}$/, "Enter the 8-digit visit PIN."),
   visitorIdRef: z.string().trim().min(1, "Enter the visitor ID reference.").max(120),
   notes: z.string().trim().max(1000),
 });

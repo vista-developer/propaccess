@@ -37,7 +37,7 @@ context/
 - DocumentCategory(entityType, code, label, sortOrder, isActive)
 - Document(id, entityType, entityId, categoryCode, label, storageKey, originalFileName, mimeType, sizeBytes, uploadedBy, createdAt)
 - AuditLog(id, actorId, action, entityType, entityId, before, after, ip, createdAt)
-- Notification(id, userId, type, payload, readAt)
+- Notification(id, userId, type, payload, readAt, emailNextAt, emailSentAt, emailAttempts)
 
 Add `organizationId` to every table if multi-tenancy is needed.
 
@@ -63,10 +63,12 @@ Add `organizationId` to every table if multi-tenancy is needed.
 - A `Visit` can only be created from an `APPROVED` `AccessRequest` inside its time window.
 - Agents, Owners, and Super Admins create future requests for active properties. The requester is always a User; `agentId` is set only for Agent requests. The additive migration backfills `requestedById` from `agentId` for existing requests. Owners can create requests only for their own active properties and see requests for their properties. Staff and Super Admins approve or reject pending requests. Staff, Super Admins, and Security check visitors in and out. The browser converts local appointment input to an ISO timestamp; portal dates display Dubai time.
 - Complete check-in in one serializable transaction. Lock the request, verify its status and visit window, create the visit, update the request to `CHECKED_IN`, and append audit rows for both changes. PostgreSQL also locks the request in its visit trigger, enforces an approved window, and allows one visit per request.
+- The requester alone sees the eight-digit PIN for an eligible approved request. The server derives it from the request ID and the auth secret. Staff and Security verify it during check-in. Failed attempts are audited without PIN values and limited per verifier. The check-in transition consumes the pass.
 - Complete check-out in one serializable transaction. Lock the request, close the open visit, update the request to `COMPLETED`, and append audit rows for both changes. Audit records omit the visitor ID reference.
 - New Agent accounts gain an empty Agent profile on their first request, with an audit row. Agency and license fields remain for later verification work.
 - Agents see only their own requests. Owners see only requests, properties, and visits for their properties.
 - Owners submit NOC requests for their active properties and track the requests they submitted. Staff and Super Admins review pending requests. Approval requires the property to remain active and assigned to the requester. Rejection requires a reason, and review notes are visible to the requester. Submission, uploads, and decisions append audit records.
+- Access and NOC decisions queue email for the requester or submitting owner in the decision transaction. Delivery runs after the response and a scheduled worker can process retries. The email links to the authenticated portal. PINs, decision details, and documents stay in the portal. Workers claim a timed lease to avoid concurrent delivery and record retry, failure, and delivery outcomes.
 - Documents use private S3-compatible storage and short-lived signed downloads or an explicitly private local filesystem for single-machine use.
 - All writes go through `services/` and write an `AuditLog` row in the same transaction.
 - Portal lists and owner property details use Redux Toolkit Query. The registry, workspace, and NOC APIs recheck the active session, role, and ownership for each fetch. Lists refetch on mount and retain cached results briefly for navigation. Workflow decisions, visit changes, and NOC mutations invalidate their respective caches. Registration and account forms still load their data on the server.

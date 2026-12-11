@@ -1,6 +1,7 @@
 "use server";
 
 import { getSession } from "@/lib/auth/session";
+import { scheduleDecisionEmail } from "@/lib/services/decision-email";
 import { nocReviewRoles, reviewNoc, submitNoc } from "@/lib/services/nocs";
 import { RegistrationError } from "@/lib/services/registration-error";
 import { nocReviewSchema, nocSubmissionSchema, type NocActionState } from "@/lib/validators/noc";
@@ -35,7 +36,8 @@ export async function reviewNocAction(_state: NocActionState, form: FormData): P
   const parsed = nocReviewSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fields: Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])) };
   try {
-    await reviewNoc(actor, parsed.data);
+    const notificationId = await reviewNoc(actor, parsed.data);
+    scheduleDecisionEmail(notificationId);
     return { saved: true };
   } catch (error) {
     return failure(error);

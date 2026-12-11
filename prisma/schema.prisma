@@ -255,6 +255,10 @@ model Notification {
   payload   Json
   readAt    DateTime? @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  emailNextAt   DateTime? @db.Timestamptz(3)
+  emailSentAt   DateTime? @db.Timestamptz(3)
+  emailAttempts Int       @default(0)
 
   @@index([userId, readAt])
+  @@index([emailNextAt, id])
 }

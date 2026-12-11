@@ -4,9 +4,11 @@ import { Prisma } from "../../generated/prisma/client";
 import { getDb } from "../db";
 import type { Role } from "../auth/roles";
 import type { checkInSchema, checkOutSchema, decisionSchema, requestSchema } from "../validators/access";
-import { canApproveRequest, canCheckIn, canCheckOut } from "./access-policy";
+import { canCheckIn, canCheckOut, getApprovalError } from "./access-policy";
+import { queueDecisionEmail } from "./decision-notification";
 import { prepareDocuments, registerDocuments, withStoredDocuments } from "./documents";
 import { RegistrationError } from "./registration-error";
+import { matchesVisitPin, visitPin } from "./visit-pass";
 
 type Actor = { id: string; sessionId: string; role: Role };
 export class AccessError extends RegistrationError {}
@@ -58,7 +60,27 @@ export async function listAccessRequests(actor: Actor, page: number) {
     where: { entityType: "ACCESS_REQUEST", entityId: { in: visible.map((row) => row.id) }, storageKey: { not: null } },
     select: { id: true, entityId: true, originalFileName: true, category: { select: { label: true } } },
   }) : [];
-  return { rows: visible.map((row) => ({ ...row, documents: documents.filter((document) => document.entityId === row.id).map((document) => ({ id: document.id, label: document.category.label, fileName: document.originalFileName })) })), hasNext: rows.length > pageSize };
+  const now = new Date();
+  const passCandidates = visible.filter((row) =>
+    row.requestedById === actor.id && row.status === "APPROVED" && !row.visit && row.endAt > now);
+  const activeProperties = passCandidates.length ? await getDb().property.findMany({
+    where: {
+      id: { in: passCandidates.map((row) => row.propertyId) },
+      status: "ACTIVE",
+      owner: { user: { status: "ACTIVE" } },
+    },
+    select: { id: true },
+  }) : [];
+  const activePropertyIds = new Set(activeProperties.map(({ id }) => id));
+  const eligibleRequestIds = new Set(passCandidates.filter((row) => activePropertyIds.has(row.propertyId)).map(({ id }) => id));
+  return {
+    rows: visible.map((row) => ({
+      ...row,
+      ...(eligibleRequestIds.has(row.id) ? { passPin: visitPin(row.id) } : {}),
+      documents: documents.filter((document) => document.entityId === row.id).map((document) => ({ id: document.id, label: document.category.label, fileName: document.originalFileName })),
+    })),
+    hasNext: rows.length > pageSize,
+  };
 }
 
 export async function listVisits(actor: Actor, page: number) {
@@ -119,36 +141,51 @@ export async function createAccessRequest(actor: Actor, fields: z.infer<typeof r
 
 export async function decideAccessRequest(actor: Actor, fields: z.infer<typeof decisionSchema>) {
   try {
-    await getDb().$transaction(async (tx) => {
+    return await getDb().$transaction(async (tx) => {
       await assertActor(tx, actor, ["STAFF", "SUPER_ADMIN"]);
       const request = await tx.accessRequest.findUnique({ where: { id: fields.requestId },
-        select: { id: true, status: true, endAt: true, property: { select: { status: true, owner: { select: { user: { select: { status: true } } } } } } } });
+        select: { id: true, requestedById: true, status: true, endAt: true, property: { select: { status: true, owner: { select: { user: { select: { status: true } } } } } } } });
       if (!request || request.status !== "PENDING") throw new AccessError("This request is no longer pending.");
-      if (fields.decision === "APPROVED" && !canApproveRequest({ endAt: request.endAt,
-        propertyActive: request.property.status === "ACTIVE", ownerActive: request.property.owner.user.status === "ACTIVE" }, new Date())) {
-        throw new AccessError("This visit window or property is no longer active.");
+      if (fields.decision === "APPROVED") {
+        const error = getApprovalError({
+          endAt: request.endAt, propertyActive: request.property.status === "ACTIVE",
+          ownerActive: request.property.owner.user.status === "ACTIVE",
+        }, new Date());
+        if (error) throw new AccessError(error);
       }
       const changed = await tx.accessRequest.updateMany({ where: { id: fields.requestId, status: "PENDING" },
         data: { status: fields.decision, decidedBy: actor.id, decisionReason: fields.reason || null } });
       if (!changed.count) throw new AccessError("This request changed. Refresh and try again.");
-      await tx.auditLog.create({ data: { actorId: actor.id, action: fields.decision === "APPROVED" ? "ACCESS_REQUEST_APPROVED" : "ACCESS_REQUEST_REJECTED",
+      const type = fields.decision === "APPROVED" ? "ACCESS_REQUEST_APPROVED" : "ACCESS_REQUEST_REJECTED";
+      await tx.auditLog.create({ data: { actorId: actor.id, action: type,
         entityType: "ACCESS_REQUEST", entityId: fields.requestId, before: { status: "PENDING" },
         after: { status: fields.decision, decidedBy: actor.id, reason: fields.reason || null } } });
+      return queueDecisionEmail(tx, { actorId: actor.id, requestId: request.id, userId: request.requestedById, type });
     }, { isolationLevel: "Serializable" });
   } catch (error) { transactionError(error); }
 }
 
 export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInSchema>) {
   try {
-    await getDb().$transaction(async (tx) => {
+    const pinAccepted = await getDb().$transaction(async (tx) => {
       await assertActor(tx, actor, ["STAFF", "SUPER_ADMIN", "SECURITY"]);
       await tx.$queryRaw`SELECT "id" FROM "AccessRequest" WHERE "id" = ${fields.requestId}::uuid FOR UPDATE`;
       const request = await tx.accessRequest.findUnique({ where: { id: fields.requestId },
-        select: { status: true, startAt: true, endAt: true, visit: { select: { id: true } }, property: { select: { status: true, owner: { select: { user: { select: { status: true } } } } } } } });
+        select: { id: true, status: true, startAt: true, endAt: true, visit: { select: { id: true } }, property: { select: { status: true, owner: { select: { user: { select: { status: true } } } } } } } });
       const now = new Date();
       if (!request || !canCheckIn({ status: request.status, startAt: request.startAt, endAt: request.endAt,
         hasVisit: Boolean(request.visit), propertyActive: request.property.status === "ACTIVE", ownerActive: request.property.owner.user.status === "ACTIVE" }, now)) {
         throw new AccessError("Check-in requires an approved, unused request inside its visit window.");
+      }
+      const failedAttempts = await tx.auditLog.count({ where: {
+        actorId: actor.id, action: "VISIT_PIN_REJECTED", createdAt: { gte: new Date(now.getTime() - 5 * 60_000) },
+      } });
+      if (failedAttempts >= 10) throw new AccessError("Too many incorrect PINs. Wait five minutes and try again.", "pin");
+      if (!matchesVisitPin(request.id, fields.pin)) {
+        await tx.auditLog.create({ data: {
+          actorId: actor.id, action: "VISIT_PIN_REJECTED", entityType: "ACCESS_REQUEST", entityId: fields.requestId,
+        } });
+        return false;
       }
       const visit = await tx.visit.create({ data: { accessRequestId: fields.requestId, verifiedBy: actor.id, checkInAt: now, notes: fields.notes || null } });
       await tx.accessRequest.update({ where: { id: fields.requestId }, data: { status: "CHECKED_IN", visitorIdRef: fields.visitorIdRef } });
@@ -156,7 +193,9 @@ export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInS
         { actorId: actor.id, action: "VISIT_CHECK_IN", entityType: "VISIT", entityId: visit.id, after: { accessRequestId: fields.requestId, checkInAt: now } },
         { actorId: actor.id, action: "ACCESS_REQUEST_CHECKED_IN", entityType: "ACCESS_REQUEST", entityId: fields.requestId, before: { status: "APPROVED" }, after: { status: "CHECKED_IN" } },
       ] });
+      return true;
     }, { isolationLevel: "Serializable" });
+    if (!pinAccepted) throw new AccessError("The PIN does not match this visit.", "pin");
   } catch (error) { transactionError(error); }
 }
 

@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import type { Role } from "../auth/roles";
 import type { nocQuerySchema, nocReviewSchema, nocSubmissionSchema } from "../validators/noc";
 import { attachedDocumentsByEntity, documentCategories, prepareDocuments, registerDocuments, withStoredDocuments } from "./documents";
+import { queueDecisionEmail } from "./decision-notification";
 import { RegistrationError } from "./registration-error";
 
 type Actor = { id: string; sessionId: string; role: Role };
@@ -74,7 +75,7 @@ export async function submitNoc(actor: Actor, fields: z.infer<typeof nocSubmissi
 }
 
 export async function reviewNoc(actor: Actor, { id, decision, notes }: z.infer<typeof nocReviewSchema>) {
-  await getDb().$transaction(async (tx) => {
+  return getDb().$transaction(async (tx) => {
     await assertSession(tx, actor, nocReviewRoles);
     const request = await tx.nocRequest.findUnique({
       where: { id },
@@ -89,11 +90,13 @@ export async function reviewNoc(actor: Actor, { id, decision, notes }: z.infer<t
       data: { status: decision, reviewedBy: actor.id, reviewNotes: notes || null },
     });
     if (!result.count) throw new RegistrationError("This NOC request has already been reviewed.");
+    const type = decision === "APPROVED" ? "NOC_REQUEST_APPROVED" : "NOC_REQUEST_REJECTED";
     await tx.auditLog.create({
       data: {
-        actorId: actor.id, action: decision === "APPROVED" ? "NOC_REQUEST_APPROVED" : "NOC_REQUEST_REJECTED",
+        actorId: actor.id, action: type,
         entityType: "NOC_REQUEST", entityId: id, before: { status: "PENDING" }, after: { status: decision },
       },
     });
+    return queueDecisionEmail(tx, { actorId: actor.id, requestId: id, userId: request.ownerId, type });
   }, { isolationLevel: "Serializable" });
 }
