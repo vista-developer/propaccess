@@ -12,6 +12,7 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 
 ## Phase 1: Auth and roles
 - ☑ Login page, bcrypt, JWT cookies, refresh
+- ☑ Root sign-in screen with role-based redirects for active sessions
 - ☑ RBAC helpers and route protection
 - ☑ Non-blocking cookie check in Proxy with verified session and role checks in protected routes
 - ☑ Portal navigation uses page-level loading boundaries so protected page data streams during sibling navigation

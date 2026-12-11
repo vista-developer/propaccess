@@ -31,7 +31,7 @@ export async function requireRole(allowed: readonly Role[]) {
   const session = await getSession();
   if (!session) {
     const hasRefresh = (await cookies()).has(refreshCookie);
-    redirect(hasRefresh ? "/refresh" : "/login");
+    redirect(hasRefresh ? "/refresh" : "/");
   }
   if (!allowed.includes(session.role)) redirect(roleHome[session.role]);
   return session;

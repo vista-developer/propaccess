@@ -6,7 +6,7 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (!request.cookies.has(accessCookie)) {
     const hasRefresh = request.cookies.has(refreshCookie);
-    const target = new URL(hasRefresh ? "/refresh" : "/login", request.url);
+    const target = new URL(hasRefresh ? "/refresh" : "/", request.url);
     target.searchParams.set("next", pathname + search);
     return NextResponse.redirect(target);
   }

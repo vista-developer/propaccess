@@ -30,7 +30,7 @@ export async function renew(next: string | undefined) {
   if (session) redirect(portalDestination(session.role, next));
   const token = (await cookies()).get(refreshCookie)?.value;
   const tokens = await refreshSession(token);
-  if (!tokens) redirect("/login?expired=1");
+  if (!tokens) redirect("/?expired=1");
   await setSessionCookies(tokens);
   redirect(portalDestination(tokens.role, next));
 }
@@ -39,5 +39,5 @@ export async function signOut() {
   const jar = await cookies();
   await revokeSession(jar.get(accessCookie)?.value, jar.get(refreshCookie)?.value);
   await clearSessionCookies();
-  redirect("/login");
+  redirect("/");
 }

@@ -1,0 +1,13 @@
+# Standalone hosting override: exposes port 3000 on the host directly
+# and removes the external reverse-proxy network requirement.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.standalone.yml up -d --build
+
+services:
+  app:
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+networks:
+  proxy:
+    external: false

@@ -14,7 +14,7 @@ npm run db:generate
 npm run dev
 ```
 
-Sign in at `http://localhost:3000/login`. The dashboard with sample data remains available at `http://localhost:3000`. See the project scope and planned phases in [the build plan](context/build-plan.md).
+Sign in at `http://localhost:3000`. Existing sessions go directly to the portal for their role. See the project scope and planned phases in [the build plan](context/build-plan.md).
 
 Staff and Super Admins can register and manage owners at `/admin/owners` and properties at `/admin/properties`. Use **Inactive** to deactivate a record while retaining its history. Owner accounts can see their assigned units at `/owner`.
 

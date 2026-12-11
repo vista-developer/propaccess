@@ -58,7 +58,7 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 
 | Screen | Role | Status |
 |---|---|---|
-| Login | all | ☑ |
+| Login (`/`) | all | ☑ |
 | User management | SUPER_ADMIN | ☑ |
 | Admin dashboard | SUPER_ADMIN, STAFF | ☑ mock preview using stock Card, Badge, and Button variants |
 | Access requests list and decision | STAFF, SUPER_ADMIN | ☑ |
@@ -72,7 +72,7 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | Super Admin new request | SUPER_ADMIN | ☑ |
 | Reports and audit log | SUPER_ADMIN | ☐ |
 
-The dashboard preview at `/` includes desktop and mobile section navigation. Authenticated portals share a 240px desktop sidebar and mobile bottom navigation in `src/app/(portal)/layout.tsx`. Login and user management use the stock shadcn form controls and cards.
+The root route displays the sign-in screen and sends users with active sessions to their role's portal. Authenticated portals share a 240px desktop sidebar and mobile bottom navigation in `src/app/(portal)/layout.tsx`. Login and user management use the stock shadcn form controls and cards.
 
 Portal titles follow the current route in the sticky top bar. Navigation uses Lucide icons and the preset's primary colors for the current item. The compact account menu uses the stock DropdownMenu and includes Sign out.
 

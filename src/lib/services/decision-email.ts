@@ -77,8 +77,8 @@ export async function deliverDecisionEmails(id?: string) {
     const type = z.enum(decisionEmailTypes).parse(job.type);
     const [subject, body] = templates[type];
     if (job.user.status === "ACTIVE") {
-      const page = type.startsWith("NOC_") ? (job.user.role === "OWNER" ? "/owner/nocs" : "/login")
-        : accessRequestPaths[job.user.role] ?? "/login";
+      const page = type.startsWith("NOC_") ? (job.user.role === "OWNER" ? "/owner/nocs" : "/")
+        : accessRequestPaths[job.user.role] ?? "/";
       try {
         await transport.sendMail({ from, to: job.user.email, subject, text: `${body}\n\n${app.origin}${page}`,
           messageId: `<${job.id}@${app.hostname}>` });

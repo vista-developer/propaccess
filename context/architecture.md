@@ -7,7 +7,7 @@ Single Next.js app (App Router, TypeScript) serving UI and API route handlers. P
 ```
 src/
   app/
-    (auth)/login/
+    (auth)/page.tsx        # sign-in at /
     (admin)/admin/...      # SUPER_ADMIN, STAFF
     (owner)/owner/...
     (agent)/agent/...
