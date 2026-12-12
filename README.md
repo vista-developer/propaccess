@@ -30,7 +30,7 @@ For a new database, set `BOOTSTRAP_ADMIN_EMAIL` in the shell and run `npm run db
 
 ### Visit passes and decision email
 
-The requester sees an eight-digit PIN on the approved access request. Staff or Security enter it with the visitor ID when checking in. Check-in is limited to the approved visit window and consumes the pass. Rotating `AUTH_SECRET` changes the PINs for outstanding requests.
+The requester sees an eight-digit PIN and QR pass on the approved access request. Scanning the QR or submitting the PIN immediately checks in the visitor and consumes the pass. Security, Staff and Super Admins can check in visitors from 30 minutes before the scheduled start through the scheduled end. Rotating `AUTH_SECRET` changes the PINs for outstanding requests.
 
 Set `APP_URL`, `SMTP_HOST`, `SMTP_FROM`, and the SMTP credentials in the server environment to deliver access and NOC decision emails. The default SMTP port is 587 with STARTTLS. Port 465 uses TLS from connection start. The app attempts delivery after saving a decision.
 

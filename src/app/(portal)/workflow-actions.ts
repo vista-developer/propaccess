@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest, lookupVisit, rescheduleAccessRequest } from "@/lib/services/access";
+import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest, rescheduleAccessRequest } from "@/lib/services/access";
 import { scheduleEmail } from "@/lib/services/decision-email";
-import { checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema, visitLookupSchema } from "@/lib/validators/access";
+import { checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema } from "@/lib/validators/access";
 import { RegistrationError } from "@/lib/services/registration-error";
 
 export type WorkflowState = { fields?: Record<string, string>; message?: string; saved?: boolean };
@@ -55,28 +55,19 @@ export async function decisionAction(_state: WorkflowState, form: FormData): Pro
   return { saved: true };
 }
 
-export type VisitMatch = Awaited<ReturnType<typeof lookupVisit>>;
-
-export async function lookupVisitAction(form: FormData): Promise<{ match: VisitMatch } | { error: string }> {
+export async function checkInAction(form: FormData): Promise<{ visitorName: string } | { error: string }> {
   const actor = await getSession();
   if (!actor || !["STAFF", "SUPER_ADMIN", "SECURITY"].includes(actor.role)) return { error: "A staff or Security session is required." };
-  const parsed = visitLookupSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "Enter a valid eight-digit visit code." };
-  try {
-    return { match: await lookupVisit(actor, parsed.data) };
-  } catch (error) {
-    return { error: error instanceof AccessError ? error.message : "Could not verify this pass. Try again." };
-  }
-}
-
-export async function checkInAction(_state: WorkflowState, form: FormData): Promise<WorkflowState> {
-  const actor = await getSession();
-  if (!actor || !["STAFF", "SUPER_ADMIN", "SECURITY"].includes(actor.role)) return { message: "A staff or Security session is required." };
   const parsed = checkInSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return invalid(parsed.error.issues);
-  try { await checkInVisit(actor, parsed.data); } catch (error) { return failure(error); }
+  if (!parsed.success) return { error: "Enter a valid eight-digit visit code." };
+  let result;
+  try {
+    result = await checkInVisit(actor, parsed.data);
+  } catch (error) {
+    return { error: error instanceof AccessError ? error.message : "Could not check in the visitor. Try again." };
+  }
   refreshWorkflows();
-  return { saved: true };
+  return result;
 }
 
 export async function checkOutAction(_state: WorkflowState, form: FormData): Promise<WorkflowState> {

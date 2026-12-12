@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useEffectEvent, useRef } from "react";
+import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function VisitScanner({ onScan, onStop }: {
@@ -65,9 +66,10 @@ export function VisitScanner({ onScan, onStop }: {
 
   return (
     <div className="grid gap-3">
-      <p role="status" className="text-sm">Hold the visit QR inside the camera view.</p>
-      <video ref={video} muted playsInline aria-label="Visit QR scanner" className="max-h-[40dvh] w-full bg-muted object-contain" />
-      <Button type="button" variant="outline" onClick={() => onStop()}>Enter code instead</Button>
+      <video ref={video} muted playsInline aria-label="Visit QR scanner" className="aspect-square max-h-[45dvh] w-full bg-muted object-contain" />
+      <Button type="button" size="lg" variant="outline" onClick={() => onStop()}>
+        <Keyboard aria-hidden /> Enter code instead
+      </Button>
     </div>
   );
 }

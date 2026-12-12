@@ -5,7 +5,7 @@ import { getDb } from "../db";
 import { nocEnabled } from "../features";
 import type { Role } from "../auth/roles";
 import { requestWhere, visitWhere } from "./request-filters";
-import type { RequestFilters, checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema, visitLookupSchema } from "../validators/access";
+import type { RequestFilters, checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema } from "../validators/access";
 import { canCheckIn, canCheckOut, checkInWindow, getApprovalError } from "./access-policy";
 import { queueDecisionEmail } from "./decision-notification";
 import { prepareDocuments, registerDocuments, withStoredDocuments } from "./documents";
@@ -212,17 +212,17 @@ async function checkAttemptLimit(tx: Prisma.TransactionClient, actorId: string, 
   if (failedAttempts >= 10) throw new AccessError("Too many incorrect codes. Wait five minutes and try again.", "pin");
 }
 
-export async function lookupVisit(actor: Actor, fields: z.infer<typeof visitLookupSchema>) {
+export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInSchema>) {
   try {
     const match = await getDb().$transaction(async tx => {
       await assertActor(tx, actor, ["STAFF", "SUPER_ADMIN", "SECURITY"]);
-      const now = new Date();
-      await checkAttemptLimit(tx, actor.id, now);
+      const lookupTime = new Date();
+      await checkAttemptLimit(tx, actor.id, lookupTime);
       // A manual code has no request ID. Compare only current, eligible visits across all pages.
       const candidates = await tx.accessRequest.findMany({
         where: {
           ...(fields.requestId && { id: fields.requestId }),
-          status: "APPROVED", visit: null, ...checkInWindow(now),
+          status: "APPROVED", visit: null, ...checkInWindow(lookupTime),
           property: { status: "ACTIVE", owner: { user: { status: "ACTIVE" } } },
         },
         select: { id: true },
@@ -235,45 +235,26 @@ export async function lookupVisit(actor: Actor, fields: z.infer<typeof visitLook
         } });
         return null;
       }
-      return tx.accessRequest.findUnique({
-        where: { id: matches[0].id },
-        select: { id: true, visitorName: true, startAt: true, endAt: true, property: { select: { building: true, unitNo: true } } },
-      });
-    }, { isolationLevel: "Serializable" });
-    // Report failure after commit so the rejected attempt remains in the audit log.
-    if (!match) throw new AccessError("No active visit matches this pass. Check the code and appointment time.");
-    return match;
-  } catch (error) { transactionError(error); }
-}
-
-export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInSchema>) {
-  try {
-    const pinAccepted = await getDb().$transaction(async (tx) => {
-      await assertActor(tx, actor, ["STAFF", "SUPER_ADMIN", "SECURITY"]);
-      await tx.$queryRaw`SELECT "id" FROM "AccessRequest" WHERE "id" = ${fields.requestId}::uuid FOR UPDATE`;
-      const request = await tx.accessRequest.findUnique({ where: { id: fields.requestId },
-        select: { id: true, status: true, startAt: true, endAt: true, visit: { select: { id: true } }, property: { select: { status: true, owner: { select: { user: { select: { status: true } } } } } } } });
+      const requestId = matches[0].id;
+      await tx.$queryRaw`SELECT "id" FROM "AccessRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE`;
+      const request = await tx.accessRequest.findUnique({ where: { id: requestId },
+        select: { visitorName: true, status: true, startAt: true, endAt: true, visit: { select: { id: true } }, property: { select: { status: true, owner: { select: { user: { select: { status: true } } } } } } } });
       const now = new Date();
       if (!request || !canCheckIn({ status: request.status, startAt: request.startAt, endAt: request.endAt,
         hasVisit: Boolean(request.visit), propertyActive: request.property.status === "ACTIVE", ownerActive: request.property.owner.user.status === "ACTIVE" }, now)) {
         throw new AccessError("Check-in requires an unused approval and is available from 30 minutes before the start until the scheduled end.");
       }
-      await checkAttemptLimit(tx, actor.id, now);
-      if (!matchesVisitPin(request.id, fields.pin)) {
-        await tx.auditLog.create({ data: {
-          actorId: actor.id, action: "VISIT_PIN_REJECTED", entityType: "ACCESS_REQUEST", entityId: fields.requestId,
-        } });
-        return false;
-      }
-      const visit = await tx.visit.create({ data: { accessRequestId: fields.requestId, verifiedBy: actor.id, checkInAt: now, notes: fields.notes || null } });
-      await tx.accessRequest.update({ where: { id: fields.requestId }, data: { status: "CHECKED_IN", visitorIdRef: fields.visitorIdRef } });
+      const visit = await tx.visit.create({ data: { accessRequestId: requestId, verifiedBy: actor.id, checkInAt: now } });
+      await tx.accessRequest.update({ where: { id: requestId }, data: { status: "CHECKED_IN" } });
       await tx.auditLog.createMany({ data: [
-        { actorId: actor.id, action: "VISIT_CHECK_IN", entityType: "VISIT", entityId: visit.id, after: { accessRequestId: fields.requestId, checkInAt: now } },
-        { actorId: actor.id, action: "ACCESS_REQUEST_CHECKED_IN", entityType: "ACCESS_REQUEST", entityId: fields.requestId, before: { status: "APPROVED" }, after: { status: "CHECKED_IN" } },
+        { actorId: actor.id, action: "VISIT_CHECK_IN", entityType: "VISIT", entityId: visit.id, after: { accessRequestId: requestId, checkInAt: now } },
+        { actorId: actor.id, action: "ACCESS_REQUEST_CHECKED_IN", entityType: "ACCESS_REQUEST", entityId: requestId, before: { status: "APPROVED" }, after: { status: "CHECKED_IN" } },
       ] });
-      return true;
+      return { visitorName: request.visitorName };
     }, { isolationLevel: "Serializable" });
-    if (!pinAccepted) throw new AccessError("The code does not match this visit.", "pin");
+    // Report failure after commit so the rejected attempt remains in the audit log.
+    if (!match) throw new AccessError("No active visit matches this pass. Check the code and appointment time.");
+    return match;
   } catch (error) { transactionError(error); }
 }
 

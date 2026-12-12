@@ -43,7 +43,7 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | AccessRequestForm | Agent, Owner, and Super Admin portals | ☑ |
 | DecisionDialog | staff request decisions | ☑ |
 | RescheduleDialog | Super Admin date and time edits for pending and approved requests | ☑ |
-| VisitDialog and VisitScanner | staff and security visits | ☑ |
+| VisitDialog, CheckInForm, CheckOutForm and VisitScanner | Security, Staff and Super Admin visits, with camera or code check-in and a success toast | ☑ |
 | VisitTimeline | owner property page | ☑ |
 | PageNav | request, visit, NOC, and owner history lists | ☑ |
 | PropertyCard | owner property details | ☑ |
@@ -151,7 +151,7 @@ NOC is temporarily hidden for all roles. The shared `nocEnabled` switch in `src/
 
 NOC requests use the portal top bar, stock status badges, and the shared pagination and document controls. Owners select a property and enter a request type and details. Staff review pending requests in a stock Dialog. The list shows the resulting status and any review notes.
 
-VisitPass shows the requester an eight-digit visit code and opens a Dialog with a downloadable QR pass. VisitDialog supports check-in from Visits or an individual request. VisitScanner reads QR passes locally with camera permission. Manual entry works without a camera. Staff confirm the matched visitor, property and ID before check-in.
+VisitPass shows the requester an eight-digit visit code and opens a Dialog with a downloadable QR pass. VisitDialog opens the scanner directly from Visits or an individual visit. VisitScanner reads QR passes locally with camera permission. The button below the preview switches to manual entry in the same dialog. Manual entry also opens if the camera is unavailable. A valid pass immediately checks in the visitor, closes the dialog and shows a success toast with the visitor’s name.
 
 
 ## Public authentication

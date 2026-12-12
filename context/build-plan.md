@@ -42,7 +42,7 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Staff: approve or reject with reason, with specific approval messages for ended visits and inactive properties or owners
 - ☑ Super Admins can reschedule pending and approved requests before check-in. Changes preserve the decision and pass, record both schedules and reject stale edits.
 - ☑ QR and manual check-in open 30 minutes before the scheduled start and close at the scheduled end. Visits shows the opening time or the actual arrival alongside the schedule.
-- ☑ Check-in and check-out, visitor ID, notes
+- ☑ A valid QR or submitted visit code completes check-in immediately. Check-out records the outcome and optional notes.
 - ☑ Owner: visit timeline per property
 - ☑ Owner Visits lists approved appointments, checked-in visitors and completed visits across the signed-in owner's properties. Search, filters, pagination and totals use the same ownership constraint.
 - ☑ Audit log written on every change
@@ -57,7 +57,7 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 ## Phase 5: Notifications and passes
 - ☑ New active users and owners receive a welcome email with their sign-in email and a 48-hour password setup link. Both email formats omit the account role. Super Admins can check delivery and retry failed or unsent invitations in Users.
 - ☑ Email decisions for access and NOC requests, with an audited queue and retry worker
-- ☑ Approved requests show a requester-only eight-digit code and downloadable QR pass. Security, Staff and Super Admins scan or enter the code in Visits, verify ID and confirm check-in.
+- ☑ Approved requests show a requester-only eight-digit code and downloadable QR pass. Security, Staff and Super Admins open the camera directly in Visits, with manual entry in the same dialog and a success alert after check-in.
 - ☐ Configure live SMTP and schedule the email retry worker
 - ☐ WhatsApp notifications (optional)
 

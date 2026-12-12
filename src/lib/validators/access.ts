@@ -35,7 +35,7 @@ export const decisionSchema = z.object({
 });
 
 const visitCode = z.string().regex(/^[0-9]{8}$/, "Enter the 8-digit visit code.");
-export const visitLookupSchema = z.object({ pin: visitCode, requestId: requestIdSchema.optional() });
+export const checkInSchema = z.object({ pin: visitCode, requestId: requestIdSchema.optional() });
 
 export function encodeVisitPass(requestId: string, pin: string) {
   return `propaccess:v1:${requestId}:${pin}`;
@@ -48,13 +48,6 @@ export function parseVisitPass(text: string) {
   const result = qrFields.safeParse(text.split(":"));
   return result.success ? { requestId: result.data[2], pin: result.data[3] } : null;
 }
-
-export const checkInSchema = z.object({
-  requestId: requestIdSchema,
-  pin: visitCode,
-  visitorIdRef: z.string().trim().min(1, "Enter the visitor ID reference.").max(120),
-  notes: z.string().trim().max(1000),
-});
 
 export const checkOutSchema = z.object({
   requestId: requestIdSchema,

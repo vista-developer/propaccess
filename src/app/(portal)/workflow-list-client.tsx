@@ -6,6 +6,7 @@ import { AccessRequestRow } from "@/components/shared/access-request-row";
 import { PageNav } from "@/components/shared/page-nav";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Toaster } from "@/components/ui/sonner";
 import type { Role } from "@/lib/auth/roles";
 import { useWorkflowQuery } from "@/store/registry-api";
 import { RequestToolbar } from "./admin/requests/request-toolbar";
@@ -28,6 +29,7 @@ export function WorkflowListClient({ type, page, href, query = "", role, viewerI
   const filterKey = new URLSearchParams(query);
   filterKey.delete("q");
   return <div className="grid min-w-0 grid-cols-1 gap-3">
+    {canManageVisits && <Toaster position="top-center" richColors />}
     {useTable ? <RequestToolbar key={filterKey.toString()} path={href} visits={visits} security={security}
       query={query} total={currentData?.total} canCreate={canCreate} canExport={staff} canManageVisits={canManageVisits} />
       : canCreate && <Link href={`${href}?new=1`} className={buttonVariants({ size: "lg", className: "justify-self-start" })}><Plus aria-hidden="true" /> New request</Link>}
@@ -41,7 +43,7 @@ export function WorkflowListClient({ type, page, href, query = "", role, viewerI
     {currentData && <PageNav href={query ? href + "?" + query : href} page={page} hasNext={currentData.hasNext} />}
     {security && <div className="pb-[env(safe-area-inset-bottom)] lg:pb-20">
       <footer className="fixed inset-x-0 bottom-0 z-40 border-t bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md flex-col-reverse gap-2 text-center [&>button]:h-12 [&>button]:w-full [&>button]:text-sm [&>button]:tracking-normal [&>button]:normal-case [&>button>svg]:size-5">
+        <div className="mx-auto max-w-md [&>button]:h-12 [&>button]:w-full [&>button]:text-sm [&>button]:tracking-normal [&>button]:normal-case [&>button>svg]:size-5">
           <VisitDialog mode="lookup" />
         </div>
       </footer>

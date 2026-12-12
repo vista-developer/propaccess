@@ -18,7 +18,7 @@ Nobody enters a unit without a request, an approval, and a logged visit. The cli
 ## Core features (MVP)
 1. Owners with multiple properties.
 2. Access requests: agent submits, staff approve or reject, access is issued.
-3. Visit records: check-in, check-out, visitor ID, notes, outcome.
+3. Visit records include check-in and check-out times, outcome and optional check-out notes.
 4. NOC submission with documents and an approval workflow.
 5. Audit log of every action.
 6. Notifications (email, WhatsApp later).
