@@ -23,7 +23,7 @@ export function WorkflowListClient({ type, page, href, query = "", role, viewerI
   const useTable = role !== "AGENT";
   const { currentData, isError, refetch } = useWorkflowQuery({ type, page, query, viewerId }, {
     refetchOnMountOrArgChange: true,
-    pollingInterval: type === "requests" && canCreate ? 30_000 : 0,
+    pollingInterval: 30_000,
   });
   const filterKey = new URLSearchParams(query);
   filterKey.delete("q");
@@ -34,7 +34,8 @@ export function WorkflowListClient({ type, page, href, query = "", role, viewerI
     {!currentData && !isError && <div role="status" aria-label={`Loading ${type}`}><Skeleton className="h-28 w-full" /></div>}
     {isError && <div role="alert" className="grid justify-items-start gap-3"><p>Could not load {type}.</p><Button variant="outline" onClick={() => refetch()}>Try again</Button></div>}
     {currentData && (currentData.rows.length
-      ? useTable ? <RequestResults rows={currentData.rows} visits={visits} canDecide={!visits && staff} canManageVisits={canManageVisits} />
+      ? useTable ? <RequestResults rows={currentData.rows} visits={visits} canDecide={!visits && staff}
+          canReschedule={!visits && role === "SUPER_ADMIN"} canManageVisits={canManageVisits} />
         : currentData.rows.map(request => <AccessRequestRow key={request.id} request={request} />)
       : <p className="text-sm text-muted-foreground">{!query ? `No ${type} on this page.` : security ? "No visits match your search." : `No matching ${type}. Try removing a filter.`}</p>)}
     {currentData && <PageNav href={query ? href + "?" + query : href} page={page} hasNext={currentData.hasNext} />}

@@ -4,14 +4,16 @@ import type { RequestRow } from "@/components/shared/access-request-row";
 import { RequestStatusBadge } from "@/components/shared/request-status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format-date";
+import { checkInOpensAt } from "@/lib/services/access-policy";
 import { DecisionDialog } from "./decision-dialog";
+import { RescheduleDialog } from "./reschedule-dialog";
 import { VisitDialog } from "../visits/visit-dialog";
 
 const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", year: "numeric" });
 const time = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Dubai", hour: "numeric", minute: "2-digit" });
 
-export function RequestResults({ rows, visits, canDecide, canManageVisits }: {
-  rows: RequestRow[]; visits: boolean; canDecide: boolean; canManageVisits: boolean;
+export function RequestResults({ rows, visits, canDecide, canManageVisits, canReschedule }: {
+  rows: RequestRow[]; visits: boolean; canDecide: boolean; canManageVisits: boolean; canReschedule: boolean;
 }) {
   const ownerView = !visits && !canDecide;
   const showActions = visits ? canManageVisits : canDecide || rows.some(row => row.passPin);
@@ -23,6 +25,7 @@ export function RequestResults({ rows, visits, canDecide, canManageVisits }: {
             <TableHead className="pl-4">Property</TableHead>
             <TableHead>Visitor</TableHead>
             <TableHead>{visits ? "Scheduled" : "Visit"}</TableHead>
+            {visits && <TableHead>Check-in</TableHead>}
             <TableHead>{visits ? "Purpose & outcome" : ownerView ? "Purpose" : "Purpose & files"}</TableHead>
             <TableHead>Status</TableHead>
             {showActions && <TableHead className="pr-4 text-right">{ownerView ? "Visit pass" : "Actions"}</TableHead>}
@@ -68,11 +71,31 @@ export function RequestResults({ rows, visits, canDecide, canManageVisits }: {
                     </div>
                     <span className="ml-auto text-xs text-muted-foreground lg:hidden">Dubai</span>
                   </div>
-                  {request.visit && <div className="mt-2 text-xs text-muted-foreground">
+                  {canReschedule && !request.visit && (request.status === "PENDING" || request.status === "APPROVED") &&
+                    <RescheduleDialog request={request} />}
+                  {!visits && request.visit && <div className="mt-2 text-xs text-muted-foreground">
                     <p>Checked in {formatDateTime(request.visit.checkInAt)}</p>
                     {request.visit.checkOutAt && <p>Checked out {formatDateTime(request.visit.checkOutAt)}</p>}
                   </div>}
                 </TableCell>
+                {visits && <TableCell className="col-span-2 tabular-nums lg:min-w-36">
+                  {request.visit ? (
+                    <div className="grid gap-1">
+                      <p className="flex flex-wrap items-baseline justify-between gap-x-2 font-semibold text-status-checked-in lg:block">
+                        <span className="text-xs font-medium text-muted-foreground lg:hidden">Checked in</span>
+                        <time dateTime={new Date(request.visit.checkInAt).toISOString()}>{formatDateTime(request.visit.checkInAt)}</time>
+                      </p>
+                      {request.visit.checkOutAt && <p className="flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground">
+                        <span>Checked out</span> <span>{formatDateTime(request.visit.checkOutAt)}</span>
+                      </p>}
+                    </div>
+                  ) : (
+                    <p className="flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground lg:grid lg:gap-1">
+                      <span>Check-in opens</span>
+                      <span className="font-medium text-foreground">{formatDateTime(checkInOpensAt(start))}</span>
+                    </p>
+                  )}
+                </TableCell>}
                 <TableCell className="col-span-2 lg:max-w-64">
                   <p><span className="mr-2 text-xs text-muted-foreground lg:hidden">Purpose</span>{request.purpose}</p>
                   {request.visit?.outcome && <p className="mt-1 text-xs text-muted-foreground">Outcome: {request.visit.outcome}</p>}
@@ -95,7 +118,7 @@ export function RequestResults({ rows, visits, canDecide, canManageVisits }: {
                     </div>
                   ) : canDecide && request.status === "PENDING" ? (
                     <div className="flex flex-wrap justify-end gap-2 max-lg:border-t max-lg:pt-3 max-lg:[&>button]:h-11 max-lg:[&>button]:flex-1 max-lg:[&>button]:px-2 max-lg:[&>button]:tracking-normal max-lg:[&>button]:normal-case">
-                      <DecisionDialog requestId={request.id} visitorName={request.visitorName} />
+                      <DecisionDialog key={String(request.updatedAt)} requestId={request.id} visitorName={request.visitorName} updatedAt={request.updatedAt} />
                     </div>
                   ) : request.passPin ? (
                     <div className="flex items-center gap-2 max-lg:border-t max-lg:pt-3 lg:justify-end">

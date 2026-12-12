@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest, lookupVisit } from "@/lib/services/access";
+import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest, lookupVisit, rescheduleAccessRequest } from "@/lib/services/access";
 import { scheduleEmail } from "@/lib/services/decision-email";
-import { checkInSchema, checkOutSchema, decisionSchema, requestSchema, visitLookupSchema } from "@/lib/validators/access";
+import { checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema, visitLookupSchema } from "@/lib/validators/access";
 import { RegistrationError } from "@/lib/services/registration-error";
 
 export type WorkflowState = { fields?: Record<string, string>; message?: string; saved?: boolean };
@@ -31,6 +31,16 @@ export async function createRequestAction(_state: WorkflowState, form: FormData)
   try { await createAccessRequest(actor, parsed.data, form); } catch (error) { return failure(error); }
   refreshWorkflows();
   redirect(actor.role === "OWNER" ? "/owner/requests" : actor.role === "SUPER_ADMIN" ? "/admin/requests" : "/agent/requests");
+}
+
+export async function rescheduleAction(form: FormData): Promise<WorkflowState> {
+  const actor = await getSession();
+  if (actor?.role !== "SUPER_ADMIN") return { message: "Only a Super Admin can reschedule visits." };
+  const parsed = rescheduleSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error.issues);
+  try { await rescheduleAccessRequest(actor, parsed.data); } catch (error) { return failure(error); }
+  refreshWorkflows();
+  return { saved: true };
 }
 
 export async function decisionAction(_state: WorkflowState, form: FormData): Promise<WorkflowState> {

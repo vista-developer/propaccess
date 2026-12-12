@@ -34,7 +34,7 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | PageHeader (portal top bar) | authenticated portals | ☑ |
 | Account menu | authenticated portals | ☑ |
 | PwaInstallPrompt | mobile sign-in and portals, with Android installation and iPhone or iPad home screen instructions | ☑ |
-| Offline page | service worker fallback with a retry link for disconnected page loads | ☑ |
+| Offline page | public/sw.js serves a retry link when page navigation loses connectivity | ☑ |
 | StatCard | admin dashboard with pending review, properties, owners and today's check-ins | ☑ |
 | RequestStatusBadge (maps status to badge) | access requests and visits | ☑ |
 | AdminDashboard, DashboardList and DashboardRow | staff overview with pending requests, upcoming arrivals and current visitors | ☑ |
@@ -42,6 +42,7 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | RequestToolbar and RequestResults | admin and owner requests, admin, security and owner visits | ☑ |
 | AccessRequestForm | Agent, Owner, and Super Admin portals | ☑ |
 | DecisionDialog | staff request decisions | ☑ |
+| RescheduleDialog | Super Admin date and time edits for pending and approved requests | ☑ |
 | VisitDialog and VisitScanner | staff and security visits | ☑ |
 | VisitTimeline | owner property page | ☑ |
 | PageNav | request, visit, NOC, and owner history lists | ☑ |
@@ -140,7 +141,7 @@ Pattern notes: Keep page titles in the portal top bar. Show status as a text Bad
 
 The shared access request form is reused by Agents, Owners, and Super Admins. Owner property choices and submissions are scoped to their own properties. Request rows display the requester's name where relevant.
 
-The approval dialog explains when a visit window has ended and asks the reviewer to request a new time. It also identifies an inactive property or owner account.
+The approval dialog identifies expired windows and inactive properties or owner accounts. Super Admins can select Reschedule below the visit time on an unused pending or approved request. RescheduleDialog shows both dates and times in Dubai time and explains whether approval is still required.
 
 Visitor phone uses a searchable country picker styled with the form input and popover tokens. It defaults to the UAE and shows validation errors below the field.
 
@@ -163,4 +164,4 @@ RequestResults displays a desktop Table and mobile cards for admin and owner req
 
 RequestStatusBadge uses square, tinted badges and a text label for every access status. Mobile RequestResults groups the schedule, visitor and requester, files, and PIN or decision controls.
 
-Visits share the responsive layout with live search. Security opens directly to Visits with a fixed bottom “Scan or enter code” button, row actions and no navigation tabs, sidebar or filters. Other roles can filter by status, building and scheduled Dubai dates. Rows show arrival and departure times and outcome. Owners have read-only access at `/owner/visits`. Staff, Security and Super Admins can scan passes and check visitors in or out. Only Staff and Super Admins have XLSX export.
+Visits share the responsive layout with live search. Security opens directly to Visits with a fixed bottom “Scan or enter code” button, row actions and no navigation tabs, sidebar or filters. Other roles can filter by status, building and scheduled Dubai dates. The Check-in column and mobile card display the opening time until check-in, then highlight the actual arrival separately from the schedule. Completed visits retain the departure time and outcome. Owners have read-only access at `/owner/visits`. Staff, Security and Super Admins can scan passes and check visitors in or out. Only Staff and Super Admins have XLSX export.

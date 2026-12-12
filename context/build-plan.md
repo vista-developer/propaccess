@@ -40,6 +40,8 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Optional Emirates ID, passport and NOC uploads on access requests, with private staff access
 - ☑ Optional visitor phone includes a country picker, with validated international numbers saved in E.164 format
 - ☑ Staff: approve or reject with reason, with specific approval messages for ended visits and inactive properties or owners
+- ☑ Super Admins can reschedule pending and approved requests before check-in. Changes preserve the decision and pass, record both schedules and reject stale edits.
+- ☑ QR and manual check-in open 30 minutes before the scheduled start and close at the scheduled end. Visits shows the opening time or the actual arrival alongside the schedule.
 - ☑ Check-in and check-out, visitor ID, notes
 - ☑ Owner: visit timeline per property
 - ☑ Owner Visits lists approved appointments, checked-in visitors and completed visits across the signed-in owner's properties. Search, filters, pagination and totals use the same ownership constraint.
@@ -63,7 +65,7 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☐ Reports (visits per property, per agent, per month) with CSV export
 - ☐ Agent license expiry and blacklist
 - ☐ Rate limiting, security review, backups
-- ☐ Deployment
+- ◐ Deployment. The Docker build sets runtime read permissions and checks package and Prisma access as the non-root user. VPS verification is pending.
 
 ## Current focus
 Phase 5 code is complete. Live email delivery awaits SMTP configuration and a scheduled retry worker. Phase 6 is pending.

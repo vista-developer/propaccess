@@ -46,10 +46,18 @@ COPY --from=builder /app/src/generated ./src/generated
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
 
+# Build contexts can preserve owner-only permissions from the deployment host.
+RUN chmod 755 /app /app/src && \
+    chmod 644 package.json package-lock.json next.config.ts prisma7.config.ts && \
+    chmod -R a+rX prisma scripts public src/generated
+
 RUN mkdir -p /app/private-documents && \
     chown -R nextjs:nodejs /app/private-documents
 
 USER nextjs
+
+# Fail the build if the runtime user cannot load the package or Prisma schema.
+RUN node -e "require('./package.json')" && ./node_modules/.bin/prisma validate
 
 EXPOSE 3000
 

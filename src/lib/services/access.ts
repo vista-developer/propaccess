@@ -5,8 +5,8 @@ import { getDb } from "../db";
 import { nocEnabled } from "../features";
 import type { Role } from "../auth/roles";
 import { requestWhere, visitWhere } from "./request-filters";
-import type { RequestFilters, checkInSchema, checkOutSchema, decisionSchema, requestSchema, visitLookupSchema } from "../validators/access";
-import { canCheckIn, canCheckOut, getApprovalError } from "./access-policy";
+import type { RequestFilters, checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema, visitLookupSchema } from "../validators/access";
+import { canCheckIn, canCheckOut, checkInWindow, getApprovalError } from "./access-policy";
 import { queueDecisionEmail } from "./decision-notification";
 import { prepareDocuments, registerDocuments, withStoredDocuments } from "./documents";
 import { RegistrationError } from "./registration-error";
@@ -19,7 +19,7 @@ const propertySelect = { id: true, ownerId: true, building: true, unitNo: true, 
 const pageSize = 30;
 const requestSelect = {
   id: true, propertyId: true, agentId: true, requestedById: true, visitorName: true, visitorPhone: true,
-  startAt: true, endAt: true, purpose: true, status: true, decisionReason: true, createdAt: true,
+  startAt: true, endAt: true, purpose: true, status: true, decisionReason: true, createdAt: true, updatedAt: true,
   property: { select: { building: true, unitNo: true, status: true } },
   requestedBy: { select: { name: true, role: true } },
   visit: { select: { id: true, checkInAt: true, checkOutAt: true, outcome: true } },
@@ -149,6 +149,36 @@ export async function createAccessRequest(actor: Actor, fields: z.infer<typeof r
   } catch (error) { transactionError(error); }
 }
 
+export async function rescheduleAccessRequest(actor: Actor, fields: z.infer<typeof rescheduleSchema>) {
+  const startAt = new Date(fields.startAt);
+  const endAt = new Date(fields.endAt);
+  try {
+    await getDb().$transaction(async (tx) => {
+      await assertActor(tx, actor, ["SUPER_ADMIN"]);
+      const where = {
+        id: fields.requestId, updatedAt: new Date(fields.updatedAt),
+        status: { in: ["PENDING", "APPROVED"] }, visit: null,
+      } satisfies Prisma.AccessRequestWhereInput;
+      const before = await tx.accessRequest.findFirst({
+        where, select: { startAt: true, endAt: true, status: true },
+      });
+      if (!before) throw new AccessError("This request changed or can no longer be rescheduled. Refresh and try again.");
+      const now = new Date();
+      const sameStart = startAt.getTime() === before.startAt.getTime();
+      if (!sameStart && startAt <= now) throw new AccessError("Choose a future start time.", "startAt");
+      if (endAt <= now) throw new AccessError("Choose a future end time.", "endAt");
+      if (sameStart && endAt.getTime() === before.endAt.getTime()) throw new AccessError("Change the start or end time first.");
+
+      const changed = await tx.accessRequest.updateMany({ where, data: { startAt, endAt } });
+      if (!changed.count) throw new AccessError("This request changed. Refresh and try again.");
+      await tx.auditLog.create({ data: {
+        actorId: actor.id, action: "ACCESS_REQUEST_RESCHEDULED", entityType: "ACCESS_REQUEST",
+        entityId: fields.requestId, before, after: { startAt, endAt, status: before.status },
+      } });
+    }, { isolationLevel: "Serializable" });
+  } catch (error) { transactionError(error); }
+}
+
 export async function decideAccessRequest(actor: Actor, fields: z.infer<typeof decisionSchema>) {
   try {
     return await getDb().$transaction(async (tx) => {
@@ -163,7 +193,7 @@ export async function decideAccessRequest(actor: Actor, fields: z.infer<typeof d
         }, new Date());
         if (error) throw new AccessError(error);
       }
-      const changed = await tx.accessRequest.updateMany({ where: { id: fields.requestId, status: "PENDING" },
+      const changed = await tx.accessRequest.updateMany({ where: { id: fields.requestId, status: "PENDING", updatedAt: new Date(fields.updatedAt) },
         data: { status: fields.decision, decidedBy: actor.id, decisionReason: fields.reason || null } });
       if (!changed.count) throw new AccessError("This request changed. Refresh and try again.");
       const type = fields.decision === "APPROVED" ? "ACCESS_REQUEST_APPROVED" : "ACCESS_REQUEST_REJECTED";
@@ -192,7 +222,7 @@ export async function lookupVisit(actor: Actor, fields: z.infer<typeof visitLook
       const candidates = await tx.accessRequest.findMany({
         where: {
           ...(fields.requestId && { id: fields.requestId }),
-          status: "APPROVED", visit: null, startAt: { lte: now }, endAt: { gte: now },
+          status: "APPROVED", visit: null, ...checkInWindow(now),
           property: { status: "ACTIVE", owner: { user: { status: "ACTIVE" } } },
         },
         select: { id: true },
@@ -226,7 +256,7 @@ export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInS
       const now = new Date();
       if (!request || !canCheckIn({ status: request.status, startAt: request.startAt, endAt: request.endAt,
         hasVisit: Boolean(request.visit), propertyActive: request.property.status === "ACTIVE", ownerActive: request.property.owner.user.status === "ACTIVE" }, now)) {
-        throw new AccessError("Check-in requires an approved, unused request inside its visit window.");
+        throw new AccessError("Check-in requires an unused approval and is available from 30 minutes before the start until the scheduled end.");
       }
       await checkAttemptLimit(tx, actor.id, now);
       if (!matchesVisitPin(request.id, fields.pin)) {

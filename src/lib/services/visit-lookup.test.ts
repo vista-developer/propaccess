@@ -38,6 +38,8 @@ it("locates a visit by manual code across pages without creating a visit", async
     select: { id: true },
   });
   expect(tx.accessRequest.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id } }));
+  const { startAt, endAt } = tx.accessRequest.findMany.mock.calls[0][0].where;
+  expect(startAt.lte.getTime() - endAt.gte.getTime()).toBe(30 * 60_000);
   expect(tx.visit.create).not.toHaveBeenCalled();
 });
 
@@ -46,6 +48,8 @@ it("binds scanned codes to their request and logs incorrect codes without storin
   const pin = visitPin(other);
   await expect(lookupVisit(actor, { requestId: id, pin })).rejects.toThrow("No active visit");
   expect(tx.accessRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id }) }));
+  const { startAt, endAt } = tx.accessRequest.findMany.mock.calls[0][0].where;
+  expect(startAt.lte.getTime() - endAt.gte.getTime()).toBe(30 * 60_000);
   expect(tx.auditLog.create).toHaveBeenCalledWith({
     data: { action: "VISIT_PIN_REJECTED", entityType: "USER", entityId: actor.id, actorId: actor.id },
   });

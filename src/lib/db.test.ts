@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
-describe.skipIf(!testDatabaseUrl)("initial PostgreSQL migration", () => {
+describe.skipIf(!testDatabaseUrl)("PostgreSQL migrations", () => {
   afterAll(async () => {
     await getDb().$disconnect();
     vi.unstubAllEnvs();
@@ -62,8 +62,8 @@ describe.skipIf(!testDatabaseUrl)("initial PostgreSQL migration", () => {
           agentId: agent.userId,
           requestedById: agent.userId,
           visitorName: "Test visitor",
-          startAt: new Date(checkInAt.getTime() - 60_000),
-          endAt: new Date(checkInAt.getTime() + 60_000),
+          startAt: new Date(checkInAt.getTime() + 30 * 60_000),
+          endAt: new Date(checkInAt.getTime() + 90 * 60_000),
           purpose: "Viewing",
         },
       });
@@ -98,10 +98,12 @@ describe.skipIf(!testDatabaseUrl)("initial PostgreSQL migration", () => {
         where: { id: request.id },
         data: { status: "APPROVED", decidedBy: staff.id },
       });
-      await expectRejected(insertVisit(request.id, new Date(0)), "inside the approved access window");
+      await expectRejected(insertVisit(request.id, new Date(checkInAt.getTime() - 1)), "inside the approved access window");
+      await expectRejected(insertVisit(request.id, new Date(request.endAt.getTime() + 1)), "inside the approved access window");
       const visit = await tx.visit.create({
         data: { accessRequestId: request.id, checkInAt, verifiedBy: staff.id },
       });
+      expect(visit.checkInAt).toEqual(checkInAt);
       const audit = await tx.auditLog.create({
         data: { actorId: staff.id, action: "VISIT_CHECK_IN", entityType: "VISIT", entityId: visit.id },
       });

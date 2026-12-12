@@ -20,8 +20,11 @@ describe("access request and visit transitions", () => {
     expect(canCheckIn({ ...approved, status: "REJECTED" }, now)).toBe(false);
     expect(canCheckIn({ ...approved, hasVisit: true }, now)).toBe(false);
     expect(canCheckIn({ ...approved, ownerActive: false }, now)).toBe(false);
-    expect(canCheckIn(approved, new Date("2026-12-04T10:59:59.000Z"))).toBe(false);
-    expect(canCheckIn(approved, new Date("2026-12-04T13:00:01.000Z"))).toBe(false);
+    expect(canCheckIn(approved, new Date("2026-12-04T10:29:59.999Z"))).toBe(false);
+    expect(canCheckIn(approved, new Date("2026-12-04T10:30:00.000Z"))).toBe(true);
+    expect(canCheckIn(approved, new Date("2026-12-04T10:45:00.000Z"))).toBe(true);
+    expect(canCheckIn(approved, window.endAt)).toBe(true);
+    expect(canCheckIn(approved, new Date("2026-12-04T13:00:00.001Z"))).toBe(false);
   });
 
   it("checks out only an open checked-in visit", () => {

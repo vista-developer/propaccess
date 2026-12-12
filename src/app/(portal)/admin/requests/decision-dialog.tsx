@@ -10,7 +10,7 @@ import { decisionAction } from "../../workflow-actions";
 import { useDispatch } from "react-redux";
 import { registryApi } from "@/store/registry-api";
 
-export function DecisionDialog({ requestId, visitorName }: { requestId: string; visitorName: string }) {
+export function DecisionDialog({ requestId, visitorName, updatedAt }: { requestId: string; visitorName: string; updatedAt: Date }) {
   const [open, setOpen] = useState(false);
   const [decision, setDecision] = useState<"APPROVED" | "REJECTED">("APPROVED");
   const dispatch = useDispatch();
@@ -32,6 +32,7 @@ export function DecisionDialog({ requestId, visitorName }: { requestId: string; 
           </DialogHeader>
           <form action={save} className="grid gap-4">
             <input type="hidden" name="requestId" value={requestId} />
+            <input type="hidden" name="updatedAt" value={new Date(updatedAt).toISOString()} />
             <input type="hidden" name="decision" value={decision} />
             <div className="grid gap-2"><Label htmlFor={`decision-reason-${requestId}`}>Reason {decision === "REJECTED" ? "" : "(optional)"}</Label><Textarea id={`decision-reason-${requestId}`} name="reason" maxLength={500} required={decision === "REJECTED"} aria-invalid={!!state.fields?.reason} />{state.fields?.reason && <p role="alert" className="text-sm text-destructive">{state.fields.reason}</p>}</div>
             {state.message && <p role="alert" className="text-sm text-destructive">{state.message}</p>}
