@@ -1,24 +1,39 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { portalDestination } from "./roles";
+import { parseReset, resetToken } from "./reset";
+import { generatePassword } from "./password";
+import { portalDestination, roles } from "./roles";
 import { signToken, verifyToken } from "./tokens";
-import { createUserSchema, editUserSchema } from "../validators/auth";
+import { loginSchema, managedUserSchema, passwordSchema } from "../validators/auth";
+import { ownerSchema } from "../validators/registration";
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe("user password validation", () => {
   const user = { name: "Test User", email: "user@example.test", status: "ACTIVE" };
 
-  it.each([createUserSchema, editUserSchema])("applies the minimum for the selected role", (schema) => {
-    expect(schema.safeParse({ ...user, role: "SUPER_ADMIN", password: "Eight123" }).success).toBe(true);
-    expect(schema.safeParse({ ...user, role: "SUPER_ADMIN", password: "Seven12" }).success).toBe(false);
-    expect(schema.safeParse({ ...user, role: "STAFF", password: "Eight123" }).success).toBe(false);
-    expect(schema.safeParse({ ...user, role: "STAFF", password: "AtLeast12abc" }).success).toBe(true);
+  it.each(roles)("allows an optional password with an eight-character minimum for %s", (role) => {
+    expect(managedUserSchema.parse({ ...user, role }).password).toBe("");
+    expect(managedUserSchema.safeParse({ ...user, role, password: "" }).success).toBe(true);
+    expect(managedUserSchema.safeParse({ ...user, role, password: "Eight123" }).success).toBe(true);
+    expect(managedUserSchema.safeParse({ ...user, role, password: "Seven12" }).success).toBe(false);
   });
 
-  it("allows a blank password only when editing an existing account", () => {
-    const staff = { ...user, role: "STAFF", password: "" };
-    expect(editUserSchema.safeParse(staff).success).toBe(true);
-    expect(createUserSchema.safeParse(staff).success).toBe(false);
+  it("allows blank owner passwords but requires a password during email setup or recovery", () => {
+    const owner = { ...user, phone: "", details: "" };
+    expect(ownerSchema.parse(owner).password).toBe("");
+    expect(ownerSchema.safeParse({ ...owner, password: "" }).success).toBe(true);
+    expect(passwordSchema.safeParse("").success).toBe(false);
+    expect(loginSchema.safeParse({ email: user.email, password: "" }).success).toBe(false);
+    for (const password of ["Seven12", "é".repeat(37)]) {
+      expect(ownerSchema.safeParse({ ...owner, password }).success).toBe(false);
+      expect(passwordSchema.safeParse(password).success).toBe(false);
+      expect(loginSchema.safeParse({ email: user.email, password }).success).toBe(false);
+    }
+    for (const password of ["Eight123", generatePassword()]) {
+      expect(ownerSchema.safeParse({ ...owner, password }).success).toBe(true);
+      expect(passwordSchema.safeParse(password).success).toBe(true);
+      expect(loginSchema.safeParse({ email: user.email, password }).success).toBe(true);
+    }
   });
 });
 
@@ -29,7 +44,10 @@ describe("portal destinations", () => {
     expect(portalDestination("SUPER_ADMIN", "/admin/users?q=staff")).toBe("/admin/users?q=staff");
     expect(portalDestination("OWNER", "/admin")).toBe("/owner");
     expect(portalDestination("AGENT", "/security")).toBe("/agent");
-    expect(portalDestination("SECURITY")).toBe("/security");
+    expect(portalDestination("SECURITY")).toBe("/security/visits");
+    expect(portalDestination("SECURITY", "/security")).toBe("/security/visits");
+    expect(portalDestination("SECURITY", "/security/visits?q=gate")).toBe("/security/visits?q=gate");
+    expect(portalDestination("SECURITY", "/admin/visits")).toBe("/security/visits");
   });
 
   it("rejects external and path-traversal destinations", () => {
@@ -55,4 +73,22 @@ describe("session tokens", () => {
     await expect(verifyToken(expired, "access")).resolves.toBeNull();
     await expect(verifyToken(`${access}.modified`, "access")).resolves.toBeNull();
   });
+});
+
+it("binds a reset link to one account version and expires it after 15 minutes", () => {
+  vi.stubEnv("AUTH_SECRET", "x".repeat(32));
+  const user = { id: crypto.randomUUID(), email: "user@example.test", passwordHash: "old", updatedAt: new Date() };
+  const token = resetToken(user);
+  const parsed = parseReset(token);
+  expect(parsed?.valid(user)).toBe(true);
+  expect(parsed?.valid({ ...user, passwordHash: "new" })).toBe(false);
+  expect(parsed?.valid({ ...user, email: "other@example.test" })).toBe(false);
+  expect(parseReset(token.replace(user.id, crypto.randomUUID()))?.valid(user)).toBe(false);
+  expect(parseReset("invalid")).toBeNull();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 900_000);
+  try {
+    expect(parsed?.valid(user)).toBe(false);
+  } finally {
+    clock.mockRestore();
+  }
 });

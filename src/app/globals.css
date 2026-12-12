@@ -5,6 +5,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-status-approved: var(--status-approved);
+  --color-status-pending: var(--status-pending);
+  --color-status-rejected: var(--status-rejected);
+  --color-status-checked-in: var(--status-checked-in);
+  --color-status-completed: var(--status-completed);
+  --color-status-cancelled: var(--status-cancelled);
+  --color-status-expired: var(--status-expired);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -49,6 +56,13 @@
 }
 
 :root {
+  --status-approved: var(--color-emerald-800);
+  --status-pending: var(--color-amber-800);
+  --status-rejected: var(--color-red-800);
+  --status-checked-in: var(--color-blue-800);
+  --status-completed: var(--color-violet-800);
+  --status-cancelled: var(--color-slate-700);
+  --status-expired: var(--color-orange-800);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -84,6 +98,13 @@
 }
 
 .dark {
+  --status-approved: var(--color-emerald-300);
+  --status-pending: var(--color-amber-300);
+  --status-rejected: var(--color-red-300);
+  --status-checked-in: var(--color-blue-300);
+  --status-completed: var(--color-violet-300);
+  --status-cancelled: var(--color-slate-300);
+  --status-expired: var(--color-orange-300);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -130,5 +151,20 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+body:has(input:focus, textarea:focus) [data-install-prompt] {
+  display: none;
+}
+
+/* Leave room for the install banner below the last action on mobile. */
+body:has([data-install-prompt]) #portal-content {
+  padding-bottom: calc(12rem + env(safe-area-inset-bottom));
+}
+
+@media (max-height: 42rem) {
+  body:has([data-install-prompt]) > main {
+    padding-block: 1rem calc(7rem + env(safe-area-inset-bottom));
   }
 }

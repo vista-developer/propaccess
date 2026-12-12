@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { CalendarClock, KeyRound, MapPin, Phone, UserRound } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CalendarClock, MapPin, Phone, UserRound } from "lucide-react";
+import { VisitPass } from "./visit-pass";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format-date";
 import type { listAccessRequests } from "@/lib/services/access";
@@ -15,8 +15,8 @@ export function AccessRequestRow({ request, showRequester = false, actions }: { 
         <div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold">{request.property.building} · Unit {request.property.unitNo}</h2><RequestStatusBadge status={request.status} /></div>
         <p className="flex items-center gap-2 text-sm"><UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />{request.visitorName}{showRequester && <span className="text-muted-foreground">· {request.requestedBy.name}</span>}</p>
         {request.visitorPhone && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Phone className="size-4 shrink-0" aria-hidden="true" />{request.visitorPhone}</p>}
-        <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="size-4 shrink-0" aria-hidden="true" />{formatDateTime(request.startAt)} – {formatDateTime(request.endAt)} (Dubai)</p>
-        {request.passPin && <p className="flex flex-wrap items-center gap-2 text-sm"><KeyRound className="size-4 text-muted-foreground" aria-hidden="true" />Visit PIN <Badge variant="outline" className="font-mono tabular-nums">{request.passPin}</Badge></p>}
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="size-4 shrink-0" aria-hidden="true" />{formatDateTime(request.startAt)} – {formatDateTime(request.endAt)}</p>
+        {request.passPin && <VisitPass request={request} />}
         <p className="flex items-start gap-2 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{request.purpose}</p>
         {request.decisionReason && <p className="text-sm text-muted-foreground">Decision: {request.decisionReason}</p>}
         {request.documents.length > 0 && <div className="flex flex-wrap gap-3">{request.documents.map((document) => <a key={document.id} href={`/api/documents/${document.id}`} className="text-sm text-primary underline underline-offset-4">{document.label}{document.fileName ? ` · ${document.fileName}` : ""}</a>)}</div>}

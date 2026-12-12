@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
+import { scheduleEmail } from "@/lib/services/decision-email";
 import { registryRoles, saveRegistration } from "@/lib/services/registration";
 import { RegistrationError } from "@/lib/services/registration-error";
 import { ownerSchema, propertySchema, registryIdSchema, registryKindSchema } from "@/lib/validators/registration";
@@ -18,7 +19,8 @@ export async function saveRegistryRecord(kind: string, id: string | undefined, _
     if (collection.data === "owners") {
       const parsed = ownerSchema.safeParse({ ...values, password: id ? "" : values.password, status: id ? values.status : "ACTIVE" });
       if (!parsed.success) return { fields: Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])) };
-      await saveRegistration(actor, id, { kind: "owners", fields: parsed.data }, form);
+      const { welcomeId } = await saveRegistration(actor, id, { kind: "owners", fields: parsed.data }, form);
+      if (welcomeId) scheduleEmail(welcomeId);
     } else {
       const parsed = propertySchema.safeParse({ ...values, status: id ? values.status : "ACTIVE" });
       if (!parsed.success) return { fields: Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])) };

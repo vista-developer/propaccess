@@ -3,8 +3,12 @@ import { after } from "next/server";
 import nodemailer from "nodemailer";
 import { z } from "zod";
 import type { Role } from "../auth/roles";
+import { invitationHours, resetToken } from "../auth/reset";
 import { getDb } from "../db";
+import { nocEnabled } from "../features";
 import { decisionEmailPayload, decisionEmailTypes } from "./decision-notification";
+import { welcomeType } from "./welcome-notification";
+import { welcomeTemplate } from "./welcome-template";
 
 const smtpConfig = z.object({
   host: z.string().trim().min(1),
@@ -16,30 +20,31 @@ const smtpConfig = z.object({
 }).refine(({ user, password }) => Boolean(user) === Boolean(password));
 
 const templates = {
-  ACCESS_REQUEST_APPROVED: ["Access request approved", "Open PropAccess to see your appointment and visit PIN."],
+  ACCESS_REQUEST_APPROVED: ["Access request approved", "Open PropAccess to view your appointment, QR pass and eight-digit visit code."],
   ACCESS_REQUEST_REJECTED: ["Access request rejected", "Open PropAccess to see the decision and reason."],
   NOC_REQUEST_APPROVED: ["NOC request approved", "Open PropAccess to see the decision."],
   NOC_REQUEST_REJECTED: ["NOC request rejected", "Open PropAccess to see the decision and reason."],
 } as const;
 
+const welcomePayload = decisionEmailPayload.pick({ actorId: true });
 const maxAttempts = 5;
 const accessRequestPaths: Partial<Record<Role, string>> = {
   AGENT: "/agent/requests", OWNER: "/owner/requests", SUPER_ADMIN: "/admin/requests",
 };
 
-export function scheduleDecisionEmail(id: string) {
+export function scheduleEmail(id: string) {
   after(async () => {
-    try { await deliverDecisionEmails(id); }
-    catch { console.error("Could not process queued decision email."); }
+    try { await deliverQueuedEmails(id); }
+    catch { console.error("Could not process queued email."); }
   });
 }
 
-export async function deliverDecisionEmails(id?: string) {
+export function createMailer() {
   const config = smtpConfig.safeParse({
     host: process.env.SMTP_HOST, port: process.env.SMTP_PORT || undefined, user: process.env.SMTP_USER || undefined,
     password: process.env.SMTP_PASSWORD || undefined, from: process.env.SMTP_FROM, appUrl: process.env.APP_URL,
   });
-  if (!config.success) return { configured: false, sent: 0 };
+  if (!config.success) return null;
 
   const { host, port, user, password, from, appUrl } = config.data;
   const transport = nodemailer.createTransport({
@@ -48,12 +53,33 @@ export async function deliverDecisionEmails(id?: string) {
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 8000,
     disableFileAccess: true, disableUrlAccess: true,
   });
-  const app = new URL(appUrl);
+  return { transport, from, app: new URL(appUrl) };
+}
+
+async function welcomeMessage(userId: string, app: URL) {
+  if (process.env.NODE_ENV === "production" && app.protocol !== "https:") {
+    throw new Error("Welcome emails require an HTTPS application URL.");
+  }
+  const user = await getDb().user.findUnique({
+    where: { id: userId, status: "ACTIVE" },
+    select: { id: true, name: true, email: true, updatedAt: true, passwordHash: true },
+  });
+  if (!user) return null;
+  const link = new URL("/reset-password", app.origin);
+  link.hash = resetToken(user, "welcome");
+  return { to: user.email, ...welcomeTemplate(user, link.href, invitationHours) };
+}
+
+export async function deliverQueuedEmails(id?: string) {
+  const mailer = createMailer();
+  if (!mailer && !id) return { configured: false, sent: 0 };
   const db = getDb();
   const claimed = await db.$queryRaw<{ id: string; lease: string }[]>`
     WITH ready AS (
       SELECT "id" FROM "Notification"
       WHERE "emailNextAt" <= now() AND (${id ?? null}::uuid IS NULL OR "id" = ${id ?? null}::uuid)
+        AND "emailSentAt" IS NULL AND (${Boolean(mailer)}::boolean OR "type" = ${welcomeType})
+        AND (${nocEnabled}::boolean OR "type" NOT IN ('NOC_REQUEST_APPROVED', 'NOC_REQUEST_REJECTED'))
       ORDER BY "emailNextAt", "id"
       LIMIT 5
       FOR UPDATE SKIP LOCKED
@@ -67,24 +93,35 @@ export async function deliverDecisionEmails(id?: string) {
   const leases = new Map(claimed.map(({ id, lease }) => [id, lease]));
   const jobs = await db.notification.findMany({
     where: { id: { in: [...leases.keys()] } },
-    select: { id: true, type: true, payload: true, emailAttempts: true, user: { select: { email: true, status: true, role: true } } },
+    select: { id: true, userId: true, type: true, payload: true, emailAttempts: true, user: { select: { email: true, status: true, role: true } } },
   });
 
   const results = await Promise.all(jobs.map(async (job) => {
-    const { actorId } = decisionEmailPayload.parse(job.payload);
+    const welcome = job.type === welcomeType;
+    const { actorId } = (welcome ? welcomePayload : decisionEmailPayload).parse(job.payload);
     let result: "SENT" | "SKIPPED" | "FAILED" | "RETRY_SCHEDULED" = "SKIPPED";
     const attempts = job.emailAttempts + 1;
-    const type = z.enum(decisionEmailTypes).parse(job.type);
-    const [subject, body] = templates[type];
     if (job.user.status === "ACTIVE") {
-      const page = type.startsWith("NOC_") ? (job.user.role === "OWNER" ? "/owner/nocs" : "/")
-        : accessRequestPaths[job.user.role] ?? "/";
       try {
-        await transport.sendMail({ from, to: job.user.email, subject, text: `${body}\n\n${app.origin}${page}`,
-          messageId: `<${job.id}@${app.hostname}>` });
-        result = "SENT";
+        if (!mailer) throw new Error("Email delivery is not configured.");
+        const { transport, from, app } = mailer;
+        const messageId = `<${job.id}@${app.hostname}>`;
+        if (welcome) {
+          const message = await welcomeMessage(job.userId, app);
+          if (message) {
+            await transport.sendMail({ from, messageId, ...message });
+            result = "SENT";
+          }
+        } else {
+          const type = z.enum(decisionEmailTypes).parse(job.type);
+          const [subject, body] = templates[type];
+          const page = type.startsWith("NOC_") ? (job.user.role === "OWNER" ? "/owner/nocs" : "/")
+            : accessRequestPaths[job.user.role] ?? "/";
+          await transport.sendMail({ from, to: job.user.email, subject, text: `${body}\n\n${app.origin}${page}`, messageId });
+          result = "SENT";
+        }
       } catch {
-        result = attempts >= maxAttempts ? "FAILED" : "RETRY_SCHEDULED";
+        result = welcome || attempts >= maxAttempts ? "FAILED" : "RETRY_SCHEDULED";
       }
     }
 
@@ -105,5 +142,5 @@ export async function deliverDecisionEmails(id?: string) {
       return result === "SENT";
     });
   }));
-  return { configured: true, sent: results.filter(Boolean).length };
+  return { configured: Boolean(mailer), sent: results.filter(Boolean).length };
 }

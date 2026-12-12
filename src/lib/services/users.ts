@@ -1,30 +1,38 @@
 import "server-only";
-import bcrypt from "bcrypt";
 import type { z } from "zod";
 import { Prisma } from "../../generated/prisma/client";
+import { hashAccountPassword } from "../auth/password-hash";
 import { getDb } from "../db";
-import type { createUserSchema, editUserSchema } from "../validators/auth";
+import type { managedUserSchema, userSearchSchema } from "../validators/auth";
+import { queueWelcomeEmail, welcomeSelection, welcomeStatus } from "./welcome-notification";
 
 export const userSelect = { id: true, name: true, email: true, role: true, status: true } as const;
 export type ManagedUser = Prisma.UserGetPayload<{ select: typeof userSelect }>;
+export type ListedUser = ManagedUser & { welcome: ReturnType<typeof welcomeStatus> };
 type Actor = { id: string; sessionId: string };
-type ManagedFields = z.infer<typeof createUserSchema> | z.infer<typeof editUserSchema>;
+type ManagedFields = z.infer<typeof managedUserSchema>;
 const pageSize = 30;
 
-export async function listUsers(q: string, page: number) {
+export async function listUsers({ q, page, status, role }: z.infer<typeof userSearchSchema>, exportAll = false) {
   const db = getDb();
-  const where: Prisma.UserWhereInput = q ? {
-    OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }],
-  } : {};
-
-  const rows = await db.user.findMany({
-    where,
-    select: userSelect,
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    skip: (page - 1) * pageSize,
-    take: pageSize + 1,
-  });
-  return { users: rows.slice(0, pageSize), nextPage: rows.length > pageSize };
+  const term = { contains: q, mode: "insensitive" } as const;
+  const where: Prisma.UserWhereInput = {
+    status, role, ...(q && { OR: [{ name: term }, { email: term }] }),
+  };
+  const [users, total] = await Promise.all([
+    db.user.findMany({
+      where,
+      select: { ...userSelect, notifications: welcomeSelection },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      skip: exportAll ? 0 : (page - 1) * pageSize,
+      take: exportAll ? 10001 : pageSize,
+    }),
+    db.user.count({ where }),
+  ]);
+  const rows: ListedUser[] = users.map(({ notifications, ...user }) => ({
+    ...user, welcome: welcomeStatus(notifications[0]),
+  }));
+  return { rows, total, hasNext: page * pageSize < total, canRegister: true };
 }
 
 export async function findManagedUser(id: string) {
@@ -38,7 +46,7 @@ export async function saveManagedUser(actor: Actor, id: string | undefined, fiel
   if (actor.id === id && (data.role !== "SUPER_ADMIN" || data.status !== "ACTIVE")) {
     throw new UserManagementError("You must keep your own Super Admin account active.");
   }
-  const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
+  const passwordHash = id && !password ? undefined : await hashAccountPassword(password);
 
   try {
     return await getDb().$transaction(async (tx) => {
@@ -55,12 +63,12 @@ export async function saveManagedUser(actor: Actor, id: string | undefined, fiel
       if (!actorSession) throw new UserManagementError("A Super Admin session is required.");
 
       if (!id) {
-        if (!passwordHash) throw new UserManagementError("Enter a password.");
-        const created = await tx.user.create({ data: { ...data, passwordHash }, select: userSelect });
+        const created = await tx.user.create({ data: { ...data, passwordHash: passwordHash! }, select: userSelect });
         await tx.auditLog.create({
           data: { actorId: actor.id, action: "USER_CREATED", entityType: "USER", entityId: created.id, after: created },
         });
-        return created;
+        const welcomeId = created.status === "ACTIVE" ? await queueWelcomeEmail(tx, actor.id, created.id) : undefined;
+        return { user: created, welcomeId };
       }
 
       const before = await tx.user.findUnique({ where: { id }, select: userSelect });
@@ -86,7 +94,7 @@ export async function saveManagedUser(actor: Actor, id: string | undefined, fiel
           after: { ...after, passwordChanged: Boolean(passwordHash) },
         },
       });
-      return after;
+      return { user: after, welcomeId: undefined };
     }, { isolationLevel: "Serializable" });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {

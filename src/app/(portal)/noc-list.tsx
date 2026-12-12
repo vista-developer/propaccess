@@ -40,7 +40,7 @@ export function NocList({ rows, review, actions }: { rows: NocRow[]; review: boo
               <p className="text-muted-foreground">
                 {row.property.building} · Unit {row.property.unitNo}{review && ` · ${row.owner.user.name}`}
               </p>
-              <p className="text-muted-foreground">Submitted {formatDateTime(row.createdAt)} (Dubai)</p>
+              <p className="text-muted-foreground">Submitted {formatDateTime(row.createdAt)}</p>
               <p className="whitespace-pre-wrap">{row.details}</p>
               {row.reviewNotes && <p className="whitespace-pre-wrap text-muted-foreground">Review notes: {row.reviewNotes}</p>}
               {row.documents.length > 0 && (

@@ -1,7 +1,8 @@
 "use server";
 
 import { getSession } from "@/lib/auth/session";
-import { scheduleDecisionEmail } from "@/lib/services/decision-email";
+import { nocEnabled } from "@/lib/features";
+import { scheduleEmail } from "@/lib/services/decision-email";
 import { nocReviewRoles, reviewNoc, submitNoc } from "@/lib/services/nocs";
 import { RegistrationError } from "@/lib/services/registration-error";
 import { nocReviewSchema, nocSubmissionSchema, type NocActionState } from "@/lib/validators/noc";
@@ -18,6 +19,7 @@ function failure(error: unknown): NocActionState {
 }
 
 export async function submitNocAction(_state: NocActionState, form: FormData): Promise<NocActionState> {
+  if (!nocEnabled) return { message: "This feature is temporarily unavailable." };
   const actor = await getSession();
   if (actor?.role !== "OWNER") return { message: "An Owner session is required." };
   const parsed = nocSubmissionSchema.safeParse(Object.fromEntries(form));
@@ -31,13 +33,14 @@ export async function submitNocAction(_state: NocActionState, form: FormData): P
 }
 
 export async function reviewNocAction(_state: NocActionState, form: FormData): Promise<NocActionState> {
+  if (!nocEnabled) return { message: "This feature is temporarily unavailable." };
   const actor = await getSession();
   if (!actor || !nocReviewRoles.some((role) => role === actor.role)) return { message: "A staff session is required." };
   const parsed = nocReviewSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fields: Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message])) };
   try {
     const notificationId = await reviewNoc(actor, parsed.data);
-    scheduleDecisionEmail(notificationId);
+    scheduleEmail(notificationId);
     return { saved: true };
   } catch (error) {
     return failure(error);

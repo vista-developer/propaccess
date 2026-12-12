@@ -2,8 +2,10 @@ import "server-only";
 import type { z } from "zod";
 import { Prisma } from "../../generated/prisma/client";
 import { getDb } from "../db";
+import { nocEnabled } from "../features";
 import type { Role } from "../auth/roles";
-import type { checkInSchema, checkOutSchema, decisionSchema, requestSchema } from "../validators/access";
+import { requestWhere, visitWhere } from "./request-filters";
+import type { RequestFilters, checkInSchema, checkOutSchema, decisionSchema, requestSchema, visitLookupSchema } from "../validators/access";
 import { canCheckIn, canCheckOut, getApprovalError } from "./access-policy";
 import { queueDecisionEmail } from "./decision-notification";
 import { prepareDocuments, registerDocuments, withStoredDocuments } from "./documents";
@@ -20,7 +22,7 @@ const requestSelect = {
   startAt: true, endAt: true, purpose: true, status: true, decisionReason: true, createdAt: true,
   property: { select: { building: true, unitNo: true, status: true } },
   requestedBy: { select: { name: true, role: true } },
-  visit: { select: { id: true, checkInAt: true, checkOutAt: true, notes: true, outcome: true } },
+  visit: { select: { id: true, checkInAt: true, checkOutAt: true, outcome: true } },
 } as const;
 
 async function assertActor(tx: Prisma.TransactionClient, actor: Actor, roles: readonly Role[]) {
@@ -48,16 +50,20 @@ export async function availableRequestProperties(actor: Actor) {
   });
 }
 
-export async function listAccessRequests(actor: Actor, page: number) {
-  const rows = await getDb().accessRequest.findMany({
-    where: actor.role === "AGENT" ? { requestedById: actor.id }
-      : actor.role === "OWNER" ? { property: { ownerId: actor.id } } : {},
-    select: requestSelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    skip: (page - 1) * pageSize, take: pageSize + 1,
-  });
+export async function listAccessRequests(actor: Actor, page: number, filters: RequestFilters = {}) {
+  const where = requestWhere(actor, filters);
+  const db = getDb();
+  const [total, rows] = await db.$transaction([
+    db.accessRequest.count({ where }),
+    db.accessRequest.findMany({
+      where, select: requestSelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize, take: pageSize + 1,
+    }),
+  ]);
   const visible = rows.slice(0, pageSize);
   const documents = actor.role === "STAFF" || actor.role === "SUPER_ADMIN" ? await getDb().document.findMany({
-    where: { entityType: "ACCESS_REQUEST", entityId: { in: visible.map((row) => row.id) }, storageKey: { not: null } },
+    where: { entityType: "ACCESS_REQUEST", entityId: { in: visible.map((row) => row.id) }, storageKey: { not: null },
+      ...(!nocEnabled && { categoryCode: { not: "NOC" } }) },
     select: { id: true, entityId: true, originalFileName: true, category: { select: { label: true } } },
   }) : [];
   const now = new Date();
@@ -74,6 +80,7 @@ export async function listAccessRequests(actor: Actor, page: number) {
   const activePropertyIds = new Set(activeProperties.map(({ id }) => id));
   const eligibleRequestIds = new Set(passCandidates.filter((row) => activePropertyIds.has(row.propertyId)).map(({ id }) => id));
   return {
+    total,
     rows: visible.map((row) => ({
       ...row,
       ...(eligibleRequestIds.has(row.id) ? { passPin: visitPin(row.id) } : {}),
@@ -83,14 +90,17 @@ export async function listAccessRequests(actor: Actor, page: number) {
   };
 }
 
-export async function listVisits(actor: Actor, page: number) {
-  const rows = await getDb().accessRequest.findMany({
-    where: { status: { in: ["APPROVED", "CHECKED_IN", "COMPLETED"] },
-      ...(actor.role === "SECURITY" ? { status: { in: ["APPROVED", "CHECKED_IN"] } } : {}) },
-    select: requestSelect, orderBy: [{ startAt: "desc" }, { id: "desc" }],
-    skip: (page - 1) * pageSize, take: pageSize + 1,
-  });
-  return { rows: rows.slice(0, pageSize).map((row) => ({ ...row, documents: [] as { id: string; label: string; fileName: string | null }[] })), hasNext: rows.length > pageSize };
+export async function listVisits(actor: Actor, page: number, filters: RequestFilters = {}) {
+  const db = getDb();
+  const where = visitWhere(actor, filters);
+  const [total, rows] = await db.$transaction([
+    db.accessRequest.count({ where }),
+    db.accessRequest.findMany({
+      where, select: requestSelect, orderBy: [{ startAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize, take: pageSize,
+    }),
+  ]);
+  return { total, rows: rows.map(row => ({ ...row, documents: [] })), hasNext: page * pageSize < total };
 }
 
 export async function ownerVisitTimeline(ownerId: string, propertyId: string, page: number) {
@@ -165,6 +175,47 @@ export async function decideAccessRequest(actor: Actor, fields: z.infer<typeof d
   } catch (error) { transactionError(error); }
 }
 
+async function checkAttemptLimit(tx: Prisma.TransactionClient, actorId: string, now: Date) {
+  const failedAttempts = await tx.auditLog.count({ where: {
+    actorId, action: "VISIT_PIN_REJECTED", createdAt: { gte: new Date(now.getTime() - 5 * 60_000) },
+  } });
+  if (failedAttempts >= 10) throw new AccessError("Too many incorrect codes. Wait five minutes and try again.", "pin");
+}
+
+export async function lookupVisit(actor: Actor, fields: z.infer<typeof visitLookupSchema>) {
+  try {
+    const match = await getDb().$transaction(async tx => {
+      await assertActor(tx, actor, ["STAFF", "SUPER_ADMIN", "SECURITY"]);
+      const now = new Date();
+      await checkAttemptLimit(tx, actor.id, now);
+      // A manual code has no request ID. Compare only current, eligible visits across all pages.
+      const candidates = await tx.accessRequest.findMany({
+        where: {
+          ...(fields.requestId && { id: fields.requestId }),
+          status: "APPROVED", visit: null, startAt: { lte: now }, endAt: { gte: now },
+          property: { status: "ACTIVE", owner: { user: { status: "ACTIVE" } } },
+        },
+        select: { id: true },
+      });
+      const matches = candidates.filter(({ id }) => matchesVisitPin(id, fields.pin));
+      if (matches.length > 1) throw new AccessError("This code matches multiple visits. Scan the QR or select the correct visit first.");
+      if (!matches.length) {
+        await tx.auditLog.create({ data: {
+          actorId: actor.id, action: "VISIT_PIN_REJECTED", entityType: "USER", entityId: actor.id,
+        } });
+        return null;
+      }
+      return tx.accessRequest.findUnique({
+        where: { id: matches[0].id },
+        select: { id: true, visitorName: true, startAt: true, endAt: true, property: { select: { building: true, unitNo: true } } },
+      });
+    }, { isolationLevel: "Serializable" });
+    // Report failure after commit so the rejected attempt remains in the audit log.
+    if (!match) throw new AccessError("No active visit matches this pass. Check the code and appointment time.");
+    return match;
+  } catch (error) { transactionError(error); }
+}
+
 export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInSchema>) {
   try {
     const pinAccepted = await getDb().$transaction(async (tx) => {
@@ -177,10 +228,7 @@ export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInS
         hasVisit: Boolean(request.visit), propertyActive: request.property.status === "ACTIVE", ownerActive: request.property.owner.user.status === "ACTIVE" }, now)) {
         throw new AccessError("Check-in requires an approved, unused request inside its visit window.");
       }
-      const failedAttempts = await tx.auditLog.count({ where: {
-        actorId: actor.id, action: "VISIT_PIN_REJECTED", createdAt: { gte: new Date(now.getTime() - 5 * 60_000) },
-      } });
-      if (failedAttempts >= 10) throw new AccessError("Too many incorrect PINs. Wait five minutes and try again.", "pin");
+      await checkAttemptLimit(tx, actor.id, now);
       if (!matchesVisitPin(request.id, fields.pin)) {
         await tx.auditLog.create({ data: {
           actorId: actor.id, action: "VISIT_PIN_REJECTED", entityType: "ACCESS_REQUEST", entityId: fields.requestId,
@@ -195,7 +243,7 @@ export async function checkInVisit(actor: Actor, fields: z.infer<typeof checkInS
       ] });
       return true;
     }, { isolationLevel: "Serializable" });
-    if (!pinAccepted) throw new AccessError("The PIN does not match this visit.", "pin");
+    if (!pinAccepted) throw new AccessError("The code does not match this visit.", "pin");
   } catch (error) { transactionError(error); }
 }
 

@@ -9,7 +9,7 @@ export const refreshTtl = 7 * 24 * 60 * 60;
 type Claims = { userId: string; sessionId: string; role: Role };
 type TokenKind = "access" | "refresh";
 
-function authKey() {
+export function authKey() {
   const key = process.env.AUTH_SECRET;
   if (!key || key.length < 32) throw new Error("AUTH_SECRET must contain at least 32 characters.");
   return new TextEncoder().encode(key);

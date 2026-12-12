@@ -1,10 +1,13 @@
 import { Suspense } from "react";
+import { notFound } from "next/navigation";
 import PortalPageSkeleton from "../../loading";
 import { requireRole } from "@/lib/auth/session";
-import { userSearchSchema } from "@/lib/validators/auth";
-import { UsersClient } from "./users-client";
+import { listParams, userSearchSchema } from "@/lib/validators/auth";
+import { RegistryClient } from "../[collection]/registry-client";
 
-export default function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default function UsersPage({ searchParams }: Props) {
   return (
     <Suspense fallback={<PortalPageSkeleton />}>
       <PageContent searchParams={searchParams} />
@@ -12,9 +15,9 @@ export default function UsersPage({ searchParams }: { searchParams: Promise<{ q?
   );
 }
 
-async function PageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+async function PageContent({ searchParams }: Props) {
   await requireRole(["SUPER_ADMIN"]);
   const result = userSearchSchema.safeParse(await searchParams);
-  const { q, page } = result.success ? result.data : { q: "", page: 1 };
-  return <UsersClient q={q} page={page} />;
+  if (!result.success) notFound();
+  return <RegistryClient kind="users" {...listParams(result.data)} />;
 }

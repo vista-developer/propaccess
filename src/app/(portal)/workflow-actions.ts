@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest } from "@/lib/services/access";
-import { scheduleDecisionEmail } from "@/lib/services/decision-email";
-import { checkInSchema, checkOutSchema, decisionSchema, requestSchema } from "@/lib/validators/access";
+import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest, lookupVisit } from "@/lib/services/access";
+import { scheduleEmail } from "@/lib/services/decision-email";
+import { checkInSchema, checkOutSchema, decisionSchema, requestSchema, visitLookupSchema } from "@/lib/validators/access";
 import { RegistrationError } from "@/lib/services/registration-error";
 
 export type WorkflowState = { fields?: Record<string, string>; message?: string; saved?: boolean };
@@ -20,7 +20,7 @@ function failure(error: unknown): WorkflowState {
 }
 
 function refreshWorkflows() {
-  for (const path of ["/agent/requests", "/owner/requests", "/admin/requests", "/admin/visits", "/security/visits", "/owner"]) revalidatePath(path);
+  for (const path of ["/agent/requests", "/owner/requests", "/owner/visits", "/admin/requests", "/admin/visits", "/security/visits", "/owner"]) revalidatePath(path);
 }
 
 export async function createRequestAction(_state: WorkflowState, form: FormData): Promise<WorkflowState> {
@@ -40,9 +40,23 @@ export async function decisionAction(_state: WorkflowState, form: FormData): Pro
   if (!parsed.success) return invalid(parsed.error.issues);
   let notificationId;
   try { notificationId = await decideAccessRequest(actor, parsed.data); } catch (error) { return failure(error); }
-  scheduleDecisionEmail(notificationId);
+  scheduleEmail(notificationId);
   refreshWorkflows();
   return { saved: true };
+}
+
+export type VisitMatch = Awaited<ReturnType<typeof lookupVisit>>;
+
+export async function lookupVisitAction(form: FormData): Promise<{ match: VisitMatch } | { error: string }> {
+  const actor = await getSession();
+  if (!actor || !["STAFF", "SUPER_ADMIN", "SECURITY"].includes(actor.role)) return { error: "A staff or Security session is required." };
+  const parsed = visitLookupSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Enter a valid eight-digit visit code." };
+  try {
+    return { match: await lookupVisit(actor, parsed.data) };
+  } catch (error) {
+    return { error: error instanceof AccessError ? error.message : "Could not verify this pass. Try again." };
+  }
 }
 
 export async function checkInAction(_state: WorkflowState, form: FormData): Promise<WorkflowState> {

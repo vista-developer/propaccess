@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { Prisma } from "../../generated/prisma/client";
 import { getDb } from "../db";
+import { nocEnabled } from "../features";
 import { documentCategoryCode, documentTypes, maxFileBytes, maxUploadBytes } from "../validators/registration";
 import { discardStoredDocument, newStorageKey, storeDocument } from "./document-storage";
 import { RegistrationError } from "./registration-error";
@@ -31,6 +32,9 @@ export async function prepareDocuments(form: FormData) {
     throw new RegistrationError("Upload up to 10 files and 10 MB per save.", "documents");
   }
   return Promise.all(entries.map(async ([key, value]) => {
+    if (!nocEnabled && key === "document:NOC") {
+      throw new RegistrationError("This document category is unavailable. Refresh and try again.", "documents");
+    }
     const categoryCode = documentCategoryCode.safeParse(key.slice("document:".length));
     const file = fileSchema.safeParse(value);
     if (!categoryCode.success || !file.success) {
@@ -92,9 +96,10 @@ export async function findDownloadableDocument(id: string, actor: { id: string; 
   const db = getDb();
   const document = await db.document.findUnique({
     where: { id },
-    select: { entityType: true, entityId: true, storageKey: true, originalFileName: true, mimeType: true },
+    select: { entityType: true, entityId: true, categoryCode: true, storageKey: true, originalFileName: true, mimeType: true },
   });
   if (!document?.storageKey || !document.originalFileName || !document.mimeType) return null;
+  if (!nocEnabled && (document.entityType === "NOC_REQUEST" || document.categoryCode === "NOC")) return null;
   if (document.entityType === "NOC_REQUEST") {
     if (!staff && actor.role !== "OWNER") return null;
     const request = await db.nocRequest.findUnique({

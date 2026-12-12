@@ -1,66 +1,50 @@
 "use client";
 
-import Link from "next/link";
-import { Pencil, Search, UserPlus } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Mail } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
-import { roleLabels } from "@/lib/auth/roles";
-import { useUsersQuery } from "@/store/registry-api";
+import { Button } from "@/components/ui/button";
+import type { ListedUser } from "@/lib/services/users";
+import { resendWelcome } from "./actions";
 
-export function UsersClient({ q, page }: { q: string; page: number }) {
-  const { currentData, isError, refetch } = useUsersQuery({ q, page }, { refetchOnMountOrArgChange: true });
-  if (!currentData && isError) return <div role="alert"><p>Could not load users.</p><Button variant="outline" onClick={() => refetch()}>Try again</Button></div>;
-  if (!currentData) return <Skeleton className="h-28 w-full" aria-label="Loading users" />;
-  const { users, nextPage } = currentData;
-  const pageUrl = (number: number) => `/admin/users?${new URLSearchParams({ q, page: String(number) })}`;
+const welcomeStates = {
+  SENT: { label: "Sent", color: "bg-status-approved/10 text-status-approved" },
+  SENDING: { label: "Sending", color: "bg-status-checked-in/10 text-status-checked-in" },
+  FAILED: { label: "Failed", color: "bg-status-rejected/10 text-status-rejected" },
+  UNSENT: { label: "Not sent", color: "bg-muted text-muted-foreground" },
+};
+
+export function WelcomeEmailStatus({ user, refresh }: { user: ListedUser; refresh: () => Promise<unknown> }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  const state = pending ? "SENDING" : user.welcome;
+  const { label, color } = welcomeStates[state];
+  const canSend = user.status === "ACTIVE" && (state === "UNSENT" || state === "FAILED");
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <form action="/admin/users" className="flex min-w-0 flex-1 items-end gap-2 sm:flex-none">
-          <div className="min-w-0 flex-1 sm:w-64">
-            <Label htmlFor="search-users" className="sr-only">Search by name or email</Label>
-            <Input id="search-users" name="q" type="search" placeholder="Search users" defaultValue={q} maxLength={100} />
-          </div>
-          <Button type="submit" variant="outline" size="icon-lg" aria-label="Search users"><Search aria-hidden="true" /></Button>
-        </form>
-        <Link href="/admin/users/new" className={buttonVariants({ size: "lg", className: "px-3 sm:px-8" })}>
-          <UserPlus aria-hidden="true" /> Add user
-        </Link>
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="grid justify-items-start gap-1">
+        <span className="text-xs text-muted-foreground lg:hidden">Welcome email</span>
+        <Badge role="status" className={`px-2 py-1 text-xs tracking-normal normal-case ${color}`}>{label}</Badge>
       </div>
-      <Card size="sm">
-        <CardContent>
-          {users.length ? (
-            <ul className="divide-y">
-              {users.map((user) => (
-                <li key={user.id} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
-                  <div className="min-w-0 break-words">
-                    <p className="font-semibold">{user.name}</p>
-                    <p className="text-muted-foreground">{user.email}</p>
-                    <div className="mt-2 flex flex-wrap gap-3">
-                      <Badge>{roleLabels[user.role]}</Badge>
-                      <Badge variant="secondary">{user.status === "ACTIVE" ? "Active" : "Inactive"}</Badge>
-                    </div>
-                  </div>
-                  <Link href={`/admin/users/${user.id}`} aria-label={`Edit ${user.name}`} className={buttonVariants({ variant: "ghost", size: "icon-lg" })}>
-                    <Pencil aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : <p>{q ? "No users match your search." : "No users on this page."}</p>}
-        </CardContent>
-      </Card>
-      {(page > 1 || nextPage) && (
-        <nav aria-label="User pages" className="flex flex-wrap gap-2">
-          {page > 1 && <Link href={pageUrl(page - 1)} className={buttonVariants({ variant: "outline", size: "lg" })}>Previous</Link>}
-          {nextPage && <Link href={pageUrl(page + 1)} className={buttonVariants({ variant: "outline", size: "lg" })}>Next</Link>}
-        </nav>
-      )}
+      {canSend && <Button type="button" size="sm" variant="outline"
+        className="px-2 tracking-normal normal-case max-lg:h-11"
+        aria-label={`${state === "FAILED" ? "Resend" : "Send"} welcome email to ${user.name}`} onClick={() => {
+        setError("");
+        start(async () => {
+          try {
+            const result = await resendWelcome(user.id);
+            if (result.error) setError(result.error);
+          } catch {
+            setError("Could not check delivery. Refresh and try again.");
+          } finally {
+            await refresh();
+          }
+        });
+      }}>
+        <Mail className="size-3.5" aria-hidden /> {state === "FAILED" ? "Resend" : "Send"}
+      </Button>}
+      {error && canSend && <p role="alert" className="max-w-xs text-sm text-destructive">{error}</p>}
     </div>
   );
 }

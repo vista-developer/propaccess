@@ -12,8 +12,9 @@ import PortalPageSkeleton from "./loading";
 
 async function PortalSidebar() {
   const user = await requireRole(roles);
+  if (user.role === "SECURITY") return null;
   return (
-    <aside className="fixed inset-x-0 bottom-0 z-40 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground lg:inset-y-0 lg:right-auto lg:w-60 lg:border-t-0 lg:border-r lg:pb-0">
+    <aside data-sidebar className="peer fixed inset-x-0 bottom-0 z-40 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground lg:inset-y-0 lg:right-auto lg:w-60 lg:border-t-0 lg:border-r lg:pb-0">
         <Link
           href={roleHome[user.role]}
           className="hidden h-14 items-center gap-3 border-b px-4 font-semibold lg:flex">
@@ -22,7 +23,7 @@ async function PortalSidebar() {
           </span>
           PropAccess
         </Link>
-        <PortalNavigation role={user.role} />
+        <PortalNavigation role={user.role} viewerId={user.id} />
       </aside>
   );
 }
@@ -41,10 +42,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <StoreProvider>
       <a href="#portal-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">Skip to content</a>
-      <Suspense fallback={<aside aria-label="Loading navigation" className="fixed inset-x-0 bottom-0 z-40 h-16 border-t bg-sidebar lg:inset-y-0 lg:right-auto lg:h-auto lg:w-60 lg:border-t-0 lg:border-r" />}>
+      <Suspense fallback={<aside data-sidebar aria-label="Loading navigation" className="peer fixed inset-x-0 bottom-0 z-40 h-16 border-t bg-sidebar lg:inset-y-0 lg:right-auto lg:h-auto lg:w-60 lg:border-t-0 lg:border-r" />}>
         <PortalSidebar />
       </Suspense>
-      <div className="min-w-0 lg:ml-60">
+      <div className="min-w-0 lg:peer-data-[sidebar]:ml-60">
         <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
           <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-8">
             <div className="flex min-w-0 items-center gap-3">

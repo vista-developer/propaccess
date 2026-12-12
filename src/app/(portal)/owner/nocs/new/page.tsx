@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { nocEnabled } from "@/lib/features";
 import { buttonVariants } from "@/components/ui/button";
 import { requireRole } from "@/lib/auth/session";
 import { nocFormOptions } from "@/lib/services/nocs";
@@ -8,6 +10,7 @@ import PortalPageSkeleton from "../../../loading";
 import { NocForm } from "./noc-form";
 
 export default function NewNocPage() {
+  if (!nocEnabled) notFound();
   return <Suspense fallback={<PortalPageSkeleton />}><NewNocContent /></Suspense>;
 }
 

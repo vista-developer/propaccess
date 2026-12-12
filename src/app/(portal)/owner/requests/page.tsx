@@ -5,7 +5,7 @@ import { AccessRequestForm } from "@/components/shared/access-request-form";
 import { requireRole } from "@/lib/auth/session";
 import { availableRequestProperties } from "@/lib/services/access";
 import { WorkflowListClient } from "../../workflow-list-client";
-import { agentRequestQuerySchema } from "@/lib/validators/access";
+import { requestListSchema } from "@/lib/validators/access";
 
 export default function OwnerRequestsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
@@ -17,7 +17,7 @@ export default function OwnerRequestsPage({ searchParams }: { searchParams: Prom
 
 async function PageContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const owner = await requireRole(["OWNER"]);
-  const parsed = agentRequestQuerySchema.safeParse(await searchParams);
+  const parsed = requestListSchema.safeParse(await searchParams);
   if (!parsed.success) notFound();
   const query = parsed.data;
   if (query.new === "1") {
@@ -25,5 +25,8 @@ async function PageContent({ searchParams }: { searchParams: Promise<Record<stri
     return properties.length ? <AccessRequestForm properties={properties} cancelHref="/owner/requests" />
       : <p className="text-sm text-muted-foreground">No active properties are available for requests.</p>;
   }
-  return <WorkflowListClient type="requests" page={query.page} href="/owner/requests" canCreate showRequester />;
+  const { page, ...filters } = query;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+  return <WorkflowListClient type="requests" page={page} href="/owner/requests" query={params.toString()} role={owner.role} />;
 }

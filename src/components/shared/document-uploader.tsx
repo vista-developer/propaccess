@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
-import { Download, ExternalLink, X } from "lucide-react";
+import { Download, ExternalLink, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -103,6 +103,7 @@ function DocumentFileField({ code, label }: CategoryOption) {
     <>
       <Label htmlFor={id}>{label}</Label>
       <Input ref={input} id={id} name={`document:${code}`} type="file" accept={documentTypes.join(",")}
+        className="h-11 cursor-pointer truncate border-input py-0 pr-2 text-sm leading-11 text-muted-foreground file:mr-3 file:h-full file:cursor-pointer file:border-r file:border-input file:bg-muted file:px-3 file:text-foreground hover:file:bg-accent focus-visible:border-ring"
         hidden={!!url}
         aria-invalid={!!selection?.error} aria-describedby={selection?.error ? `${id}-error document-help` : "document-help"}
         onChange={(event) => select(event.currentTarget.files?.[0])} />
@@ -133,6 +134,12 @@ function DocumentFileField({ code, label }: CategoryOption) {
         </Card>
       )}
       {selection?.error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{selection.error}</p>}
+      {code === "OTHER" && url && (
+        <>
+          <Label htmlFor="other-document-label">Other document name (optional)</Label>
+          <Input id="other-document-label" name="otherDocumentLabel" maxLength={120} className="h-11 border-input px-3" />
+        </>
+      )}
     </>
   );
 }
@@ -143,8 +150,10 @@ export function DocumentUploader({ categories, documents, error }: {
   error?: string;
 }) {
   return (
-    <fieldset className="grid gap-4 border-t pt-5">
-      <legend className="pr-2 font-semibold">Documents</legend>
+    <fieldset className="@container grid min-w-0 grid-cols-1 gap-4 border-t pt-3">
+      <legend className="pr-3 text-base font-semibold">
+        <span className="flex items-center gap-2"><Paperclip className="size-4 text-primary" aria-hidden /> Documents</span>
+      </legend>
       {documents.length > 0 && (
         <ul aria-label="Attached documents" className="divide-y">
           {documents.map((document) => (
@@ -167,16 +176,10 @@ export function DocumentUploader({ categories, documents, error }: {
           <p id="document-help" className="text-sm text-muted-foreground">
             Optional PDF, JPG, or PNG files. Up to 5 MB each and 10 MB per save.
           </p>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className={`grid grid-cols-1 items-start gap-4 ${categories.length === 3 ? "@2xl:grid-cols-3" : "sm:grid-cols-2"}`}>
             {categories.map(({ code, label }) => (
-              <div className="grid min-w-0 gap-2" key={code}>
+              <div className="grid min-w-0 grid-cols-1 gap-2" key={code}>
                 <DocumentFileField code={code} label={label} />
-                {code === "OTHER" && (
-                  <>
-                    <Label htmlFor="other-document-label">Other document name (optional)</Label>
-                    <Input id="other-document-label" name="otherDocumentLabel" maxLength={120} />
-                  </>
-                )}
               </div>
             ))}
           </div>

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { OptionalPasswordField } from "@/components/shared/optional-password-field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { passwordMinimum, roleLabels, roles } from "@/lib/auth/roles";
+import { roleLabels, roles } from "@/lib/auth/roles";
 import type { ManagedUser } from "@/lib/services/users";
 import { saveUser } from "./actions";
 
@@ -18,7 +19,6 @@ export function UserForm({ user, self = false }: { user?: ManagedUser; self?: bo
   const [email, setEmail] = useState(user?.email ?? "");
   const [role, setRole] = useState(user?.role ?? "STAFF");
   const [status, setStatus] = useState(user?.status ?? "ACTIVE");
-  const minimum = passwordMinimum(role);
 
   return (
     <form action={action} className="grid gap-5">
@@ -57,15 +57,8 @@ export function UserForm({ user, self = false }: { user?: ManagedUser; self?: bo
         </div>
       </div>
       {self && <p className="text-sm text-muted-foreground">Your own account must remain an active Super Admin.</p>}
-      <div className="grid gap-2">
-        <Label htmlFor="user-password">{user ? "New password (optional)" : "Password"}</Label>
-        <Input id="user-password" name="password" type="password" autoComplete="new-password" minLength={minimum} maxLength={72} required={!user} aria-invalid={Boolean(state.fields?.password)} aria-describedby={state.fields?.password ? "password-error" : "password-help"} />
-        <p id="password-help" className="text-sm text-muted-foreground">
-          Use at least {minimum} characters.
-          {user && " Leave blank to keep the current password. Changing it signs the user out."}
-        </p>
-        {state.fields?.password && <p id="password-error" role="alert" className="text-sm text-destructive">{state.fields.password}</p>}
-      </div>
+      <OptionalPasswordField id="user-password" editing={!!user} error={state.fields?.password} />
+     
       {state.message && <p role="alert" className="text-sm text-destructive">{state.message}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="lg" disabled={pending}>{pending ? "Saving…" : user ? "Save changes" : "Create user"}</Button>

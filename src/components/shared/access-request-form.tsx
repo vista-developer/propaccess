@@ -13,9 +13,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { createRequestAction } from "@/app/(portal)/workflow-actions";
 import { DocumentUploader } from "@/components/shared/document-uploader";
 import { optionalInternationalPhoneSchema } from "@/lib/validators/phone";
+import { nocEnabled } from "@/lib/features";
 import "./access-request-phone.css";
 
 type PropertyOption = { id: string; building: string; unitNo: string };
+const requestDocuments = [
+  { code: "EMIRATES_ID", label: "Emirates ID (optional)" },
+  { code: "PASSPORT", label: "Passport (optional)" },
+  ...(nocEnabled ? [{ code: "NOC", label: "NOC (optional)" }] : []),
+];
 
 export function AccessRequestForm({ properties, cancelHref }: { properties: PropertyOption[]; cancelHref: string }) {
   const [state, save, pending] = useActionState(createRequestAction, {});
@@ -87,7 +93,7 @@ export function AccessRequestForm({ properties, cancelHref }: { properties: Prop
           <div className="grid gap-2"><Label htmlFor="request-end">End time</Label><Input id="request-end" name="endAt" type="datetime-local" required aria-invalid={!!state.fields?.endAt} />{state.fields?.endAt && <p role="alert" className="text-sm text-destructive">{state.fields.endAt}</p>}</div>
         </div>
         <div className="grid gap-2"><Label htmlFor="request-purpose">Purpose</Label><Textarea id="request-purpose" name="purpose" maxLength={500} required aria-invalid={!!state.fields?.purpose} />{state.fields?.purpose && <p role="alert" className="text-sm text-destructive">{state.fields.purpose}</p>}</div>
-        <DocumentUploader categories={[{ code: "EMIRATES_ID", label: "Emirates ID (optional)" }, { code: "PASSPORT", label: "Passport (optional)" }]} documents={[]} error={state.fields?.documents} />
+        <DocumentUploader categories={requestDocuments} documents={[]} error={state.fields?.documents} />
         {state.message && <p role="alert" className="text-sm text-destructive">{state.message}</p>}
         <div className="flex flex-wrap gap-2"><Button type="submit" size="lg" disabled={pending}>{pending ? "Sending…" : "Send request"}</Button><Link href={cancelHref} className={buttonVariants({ variant: "outline", size: "lg" })}>Cancel</Link></div>
       </form>

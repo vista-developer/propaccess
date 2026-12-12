@@ -1,39 +1,42 @@
 import { z } from "zod";
-import { passwordMinimum, roles } from "../auth/roles";
+import { passwordMinimum } from "../auth/password";
+import { roles } from "../auth/roles";
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address."));
 
 const bcryptLength = (password: string) => new TextEncoder().encode(password).length <= 72;
 
-const passwordSchema = z.string()
+export const passwordSchema = z.string()
+  .min(passwordMinimum, `Use at least ${passwordMinimum} characters.`)
   .max(72)
   .refine(bcryptLength, "Use a password of at most 72 bytes.");
 
+export const optionalPasswordSchema = passwordSchema.or(z.literal("")).default("");
+
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1).max(72).refine(bcryptLength),
+  password: passwordSchema,
 });
 
-const userFields = {
+export const managedUserSchema = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(120),
   email: emailSchema,
   role: z.enum(roles),
   status: z.enum(["ACTIVE", "INACTIVE"]),
-};
+  password: optionalPasswordSchema,
+});
 
-function userSchema(passwordRequired: boolean) {
-  return z.object({ ...userFields, password: passwordSchema }).superRefine(({ role, password }, ctx) => {
-    const minimum = passwordMinimum(role);
-    if ((passwordRequired || password !== "") && password.length < minimum) {
-      ctx.addIssue({ code: "custom", path: ["password"], message: `Use at least ${minimum} characters.` });
-    }
-  });
-}
-
-export const createUserSchema = userSchema(true);
-export const editUserSchema = userSchema(false);
 export const userIdSchema = z.uuid();
-export const userSearchSchema = z.object({
+export const listSearchSchema = z.object({
   q: z.string().trim().max(100).optional().default(""),
   page: z.coerce.number().int().min(1).max(10_000).optional().default(1),
+  status: managedUserSchema.shape.status.optional(),
 });
+
+export const userSearchSchema = listSearchSchema.extend({ role: z.enum(roles).optional() });
+
+export function listParams({ page, ...filters }: z.infer<typeof listSearchSchema> & Record<string, string | number | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, String(value));
+  return { page, query: params.toString() };
+}

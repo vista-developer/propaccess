@@ -4,42 +4,43 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, CalendarCheck2, ClipboardList, ContactRound, FileCheck2, LayoutDashboard, UsersRound } from "lucide-react";
 import { roleHome, type Role } from "@/lib/auth/roles";
+import { nocEnabled } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { usePrefetch } from "@/store/registry-api";
 
-export function PortalNavigation({ role }: { role: Role }) {
+export function PortalNavigation({ role, viewerId }: { role: Exclude<Role, "SECURITY">; viewerId: string }) {
   const pathname = usePathname();
   const prefetchRegistry = usePrefetch("registry");
   const prefetchWorkflow = usePrefetch("workflow");
-  const prefetchUsers = usePrefetch("users");
   const prefetchProperties = usePrefetch("ownerProperties");
   const prefetchNocs = usePrefetch("nocs");
   const prefetch = (href: string) => {
-    if (href === "/admin/owners" || href === "/admin/properties") prefetchRegistry({ kind: href.endsWith("owners") ? "owners" : "properties", q: "", page: 1 });
+    if (href === "/admin/owners") prefetchRegistry({ kind: "owners", query: "", page: 1 });
+    if (href === "/admin/properties") prefetchRegistry({ kind: "properties", query: "", page: 1 });
     if (href.endsWith("/requests")) prefetchWorkflow({ type: "requests", page: 1 });
-    if (href.endsWith("/visits")) prefetchWorkflow({ type: "visits", page: 1 });
-    if (href === "/admin/users") prefetchUsers({ q: "", page: 1 });
-    if (href === "/owner") prefetchProperties();
-    if (href.endsWith("/nocs")) prefetchNocs({ page: 1 });
+    if (href.endsWith("/visits")) prefetchWorkflow({ type: "visits", page: 1, query: "", viewerId });
+    if (href === "/admin/users") prefetchRegistry({ kind: "users", query: "", page: 1 });
+    if (href === "/owner") prefetchProperties({ viewerId, page: 1, query: "" });
+    if (nocEnabled && href.endsWith("/nocs")) prefetchNocs({ page: 1 });
   };
   const owner = role === "OWNER";
   const staff = role === "STAFF" || role === "SUPER_ADMIN";
   const home = roleHome[role];
   const links = [
-    { href: home, label: owner ? "My properties" : "Overview", icon: owner ? Building2 : LayoutDashboard, exact: true },
+    { href: home, label: owner ? "My Properties" : "Overview", icon: owner ? Building2 : LayoutDashboard, exact: true },
     ...(owner ? [
       { href: "/owner/requests", label: "Requests", icon: ClipboardList, exact: false },
-      { href: "/owner/nocs", label: "NOCs", icon: FileCheck2, exact: false },
+      { href: "/owner/visits", label: "Visits", icon: CalendarCheck2, exact: false },
+      ...(nocEnabled ? [{ href: "/owner/nocs", label: "NOCs", icon: FileCheck2, exact: false }] : []),
     ] : []),
     ...(role === "AGENT" ? [{ href: "/agent/requests", label: "Requests", icon: ClipboardList, exact: false }] : []),
     ...(staff ? [
       { href: "/admin/requests", label: "Requests", icon: ClipboardList, exact: false },
       { href: "/admin/visits", label: "Visits", icon: CalendarCheck2, exact: false },
-      { href: "/admin/nocs", label: "NOCs", icon: FileCheck2, exact: false },
+      ...(nocEnabled ? [{ href: "/admin/nocs", label: "NOCs", icon: FileCheck2, exact: false }] : []),
       { href: "/admin/owners", label: "Owners", icon: ContactRound, exact: false },
       { href: "/admin/properties", label: "Properties", icon: Building2, exact: false },
     ] : []),
-    ...(role === "SECURITY" ? [{ href: "/security/visits", label: "Visits", icon: CalendarCheck2, exact: false }] : []),
     ...(role === "SUPER_ADMIN" ? [{ href: "/admin/users", label: "Users", icon: UsersRound, exact: false }] : []),
   ];
 

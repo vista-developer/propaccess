@@ -1,10 +1,12 @@
 import { getSession } from "@/lib/auth/session";
+import { nocEnabled } from "@/lib/features";
 import { listNocs, nocReviewRoles } from "@/lib/services/nocs";
 import { nocQuerySchema } from "@/lib/validators/noc";
 
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
+  if (!nocEnabled) return Response.json({ error: "Not found." }, { headers, status: 404 });
   const actor = await getSession();
   if (!actor) return Response.json({ error: "Sign in to continue." }, { headers, status: 401 });
   if (actor.role !== "OWNER" && !nocReviewRoles.some((role) => role === actor.role)) {

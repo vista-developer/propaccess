@@ -1,9 +1,12 @@
 import { getSession } from "@/lib/auth/session";
+import { dashboardRoles, getDashboard } from "@/lib/services/dashboard";
 import { listAccessRequests, listVisits, ownerVisitTimeline } from "@/lib/services/access";
 import { listOwnerProperties, readOwnerProperty } from "@/lib/services/registration";
-import { registryIdSchema } from "@/lib/validators/registration";
+import { ownerPropertyListSchema, registryIdSchema } from "@/lib/validators/registration";
 import { listUsers } from "@/lib/services/users";
-import { workflowPageSchema } from "@/lib/validators/access";
+import { exportRequests } from "@/lib/services/request-export";
+import { exportDirectory } from "@/lib/services/directory-export";
+import { requestListSchema, visitListSchema, workflowPageSchema } from "@/lib/validators/access";
 import { userSearchSchema } from "@/lib/validators/auth";
 
 export async function GET(request: Request, { params }: { params: Promise<{ section: string }> }) {
@@ -12,7 +15,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ sect
   const section = (await params).section;
   const query = Object.fromEntries(new URL(request.url).searchParams);
   const options = { headers: { "Cache-Control": "private, no-store" } };
-  if (section === "properties" && actor.role === "OWNER") return Response.json(await listOwnerProperties(actor.id), options);
+  if (section === "dashboard") {
+    if (!dashboardRoles.some(role => role === actor.role)) {
+      return Response.json({ error: "Access denied." }, { status: 403 });
+    }
+    return Response.json(await getDashboard(), options);
+  }
+  if (section === "properties" && actor.role === "OWNER") {
+    const parsed = ownerPropertyListSchema.safeParse(query);
+    if (!parsed.success) return Response.json({ error: "Invalid filters." }, { status: 400 });
+    return Response.json(await listOwnerProperties(actor.id, parsed.data), options);
+  }
   if (section === "property" && actor.role === "OWNER") {
     const id = registryIdSchema.safeParse(query.id);
     const page = workflowPageSchema.safeParse(query);
@@ -24,11 +37,32 @@ export async function GET(request: Request, { params }: { params: Promise<{ sect
   if (section === "users" && actor.role === "SUPER_ADMIN") {
     const parsed = userSearchSchema.safeParse(query);
     if (!parsed.success) return Response.json({ error: "Invalid request." }, { status: 400 });
-    return Response.json(await listUsers(parsed.data.q, parsed.data.page), options);
+    return Response.json(await listUsers(parsed.data), options);
   }
-  const parsed = workflowPageSchema.safeParse(query);
-  if (!parsed.success) return Response.json({ error: "Invalid request." }, { status: 400 });
-  if (section === "requests" && ["AGENT", "OWNER", "STAFF", "SUPER_ADMIN"].includes(actor.role)) return Response.json(await listAccessRequests(actor, parsed.data.page), options);
-  if (section === "visits" && ["STAFF", "SUPER_ADMIN", "SECURITY"].includes(actor.role)) return Response.json(await listVisits(actor, parsed.data.page), options);
+  if (section === "users-export" || section === "owners-export" || section === "properties-export") {
+    return exportDirectory(actor.role, section, query);
+  }
+  if (section === "requests" || section === "requests-export") {
+    const admin = actor.role === "STAFF" || actor.role === "SUPER_ADMIN";
+    if (!admin && (section === "requests-export" || !["AGENT", "OWNER"].includes(actor.role))) {
+      return Response.json({ error: "Access denied." }, { status: 403 });
+    }
+    const parsed = requestListSchema.safeParse(query);
+    if (!parsed.success) return Response.json({ error: "Invalid filters." }, { status: 400 });
+    if (section === "requests-export") return exportRequests(actor, parsed.data);
+    return Response.json(await listAccessRequests(actor, parsed.data.page, parsed.data), options);
+  }
+  if (section === "visits" || section === "visits-export") {
+    const security = actor.role === "SECURITY";
+    const staff = actor.role === "STAFF" || actor.role === "SUPER_ADMIN";
+    const readOnly = section === "visits" && (security || actor.role === "OWNER");
+    if (!staff && !readOnly) {
+      return Response.json({ error: "Access denied." }, { status: 403 });
+    }
+    const parsed = visitListSchema(security).safeParse(query);
+    if (!parsed.success) return Response.json({ error: "Invalid filters." }, { status: 400 });
+    if (section === "visits-export") return exportRequests(actor, parsed.data, "visits");
+    return Response.json(await listVisits(actor, parsed.data.page, parsed.data), options);
+  }
   return Response.json({ error: "Access denied." }, { status: 403 });
 }

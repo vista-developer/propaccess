@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { Building2, UserRound } from "lucide-react";
 import { useActionState, useState } from "react";
 import { DocumentUploader, type CategoryOption, type ListedDocument } from "@/components/shared/document-uploader";
+import { OptionalPasswordField } from "@/components/shared/optional-password-field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,22 +21,24 @@ export type RegistrationRecord = {
   documents: ListedDocument[];
 };
 
-const ownerFields = [
+type RegistrationField = { key: string; label: string; type: string; max: number; placeholder?: string };
+const ownerFields: RegistrationField[] = [
   { key: "email", label: "Email address", type: "email", max: 254 },
   { key: "name", label: "Full name", type: "text", max: 120 },
   { key: "phone", label: "Phone (optional)", type: "tel", max: 40 },
 ];
-const propertyFields = [
-  { key: "building", label: "Building", type: "text", max: 120 },
-  { key: "unitNo", label: "Unit number", type: "text", max: 40 },
-  { key: "type", label: "Property type", type: "text", max: 80 },
+const propertyFields: RegistrationField[] = [
+  { key: "building", label: "Building", type: "text", max: 120, placeholder: "e.g. Marina Gate" },
+  { key: "unitNo", label: "Unit number", type: "text", max: 40, placeholder: "e.g. 2001-1" },
+  { key: "type", label: "Property type", type: "text", max: 80, placeholder: "e.g. Apartment or villa" },
 ];
 
-export function RegistrationForm({ kind, record, categories, owners, action }: {
+export function RegistrationForm({ kind, record, categories, owners, ownerName, action }: {
   kind: RegistryKind;
   record?: RegistrationRecord;
   categories: CategoryOption[];
   owners: { value: string; label: string }[];
+  ownerName?: string;
   action: (state: RegistrationState, form: FormData) => Promise<RegistrationState>;
 }) {
   const [state, save, pending] = useActionState(action, {});
@@ -42,20 +46,26 @@ export function RegistrationForm({ kind, record, categories, owners, action }: {
   const [status, setStatus] = useState(record?.status ?? "ACTIVE");
   const [ownerId, setOwnerId] = useState(record?.values.ownerId ?? null);
   const owner = kind === "owners";
+  const selfRegistration = ownerName !== undefined;
   const singular = owner ? "owner" : "property";
   const notesKey = owner ? "details" : "accessInstructions";
   const setValue = (name: string, value: string) => setValues((current) => ({ ...current, [name]: value }));
 
   return (
-    <Card size="sm" className="max-w-3xl">
+    <Card size="sm" className="w-full min-w-0 max-w-3xl border shadow-none ring-0">
       <CardContent>
-        <form action={save} className="grid gap-5">
-          {owner && !record && <p className="text-sm text-muted-foreground">To link an existing Owner account, enter its email and leave the password blank. Its account details stay the same. For a new account, enter a name and password.</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {(owner ? ownerFields : propertyFields).map(({ key, label, type, max }) => (
-              <div className="grid gap-2" key={key}>
+        <form action={save} className="grid grid-cols-1 gap-5">
+          {!owner && <h2 className="flex items-center gap-2 text-base font-semibold">
+            <Building2 className="size-5 text-primary" aria-hidden /> Property details
+          </h2>}
+          
+          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+            {(owner ? ownerFields : propertyFields).map(({ key, label, type, max, placeholder }) => (
+              <div className="grid min-w-0 gap-2" key={key}>
                 <Label htmlFor={key}>{label}</Label>
                 <Input id={key} name={key} type={type} maxLength={max} value={values[key] ?? ""}
+                  className="h-11 border-input px-3 focus-visible:border-ring"
+                  placeholder={placeholder}
                   required={key !== "phone" && (key !== "name" || !!record)}
                   aria-invalid={!!state.fields?.[key]} aria-describedby={state.fields?.[key] ? `${key}-error` : undefined}
                   onChange={(event) => setValue(key, event.target.value)} />
@@ -63,19 +73,21 @@ export function RegistrationForm({ kind, record, categories, owners, action }: {
               </div>
             ))}
             {owner && !record && (
-              <div className="grid gap-2">
-                <Label htmlFor="owner-password">Password for new account</Label>
-                <Input id="owner-password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72}
-                  aria-invalid={!!state.fields?.password} aria-describedby="owner-password-help" />
-                <p id="owner-password-help" className="text-sm text-muted-foreground">Use at least 8 characters.</p>
-                {state.fields?.password && <p role="alert" className="text-sm text-destructive">{state.fields.password}</p>}
+              <OptionalPasswordField id="owner-password" error={state.fields?.password} />
+            )}
+            {selfRegistration && (
+              <div className="grid min-w-0 gap-2">
+                <span className="text-xs font-semibold tracking-wide uppercase">Owner</span>
+                <p className="flex min-h-11 items-center gap-2 border bg-muted px-3 py-2 [overflow-wrap:anywhere]">
+                  <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />{ownerName} (you)
+                </p>
               </div>
             )}
-            {!owner && (
-              <div className="grid gap-2">
+            {!owner && !selfRegistration && (
+              <div className="grid min-w-0 grid-cols-1 gap-2">
                 <Label htmlFor="property-owner">Owner</Label>
                 <Select name="ownerId" items={owners} value={ownerId} onValueChange={setOwnerId}>
-                  <SelectTrigger id="property-owner" className="min-h-11 w-full" aria-invalid={!!state.fields?.ownerId}><SelectValue placeholder="Choose an owner" /></SelectTrigger>
+                  <SelectTrigger id="property-owner" className="min-h-11 w-full border-input px-3 focus-visible:border-ring" aria-invalid={!!state.fields?.ownerId}><SelectValue className="min-w-0 truncate" placeholder="Choose an owner" /></SelectTrigger>
                   <SelectContent>{owners.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
                 </Select>
                 {state.fields?.ownerId && <p role="alert" className="text-sm text-destructive">{state.fields.ownerId}</p>}
@@ -85,22 +97,24 @@ export function RegistrationForm({ kind, record, categories, owners, action }: {
               <div className="grid gap-2">
                 <Label htmlFor="record-status">Status</Label>
                 <Select name="status" items={statusLabels} value={status} onValueChange={(value) => { if (value) setStatus(value); }}>
-                  <SelectTrigger id="record-status" className="min-h-11 w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="record-status" className="min-h-11 w-full border-input px-3 focus-visible:border-ring"><SelectValue /></SelectTrigger>
                   <SelectContent>{Object.entries(statusLabels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             )}
           </div>
-          <div className="grid gap-2">
+          {!selfRegistration && <div className="grid gap-2">
             <Label htmlFor={notesKey}>{owner ? "Owner notes (optional)" : "Access instructions (staff only)"}</Label>
-            <Textarea id={notesKey} name={notesKey} maxLength={1000} value={values[notesKey] ?? ""} onChange={(event) => setValue(notesKey, event.target.value)} />
+            <Textarea id={notesKey} name={notesKey} className="min-h-20 border-input px-3 focus-visible:border-ring"
+              placeholder={owner ? undefined : "Optional directions for staff, such as parking or entry details"}
+              maxLength={1000} value={values[notesKey] ?? ""} onChange={(event) => setValue(notesKey, event.target.value)} />
             {state.fields?.[notesKey] && <p role="alert" className="text-sm text-destructive">{state.fields[notesKey]}</p>}
-          </div>
+          </div>}
           <DocumentUploader categories={categories} documents={record?.documents ?? []} error={state.fields?.documents} />
           {state.message && <p role="alert" className="text-sm text-destructive">{state.message}</p>}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 border-t pt-4 max-sm:[&>*]:flex-auto max-sm:[&>*]:px-3">
             <Button type="submit" size="lg" disabled={pending}>{pending ? "Saving…" : `Save ${singular}`}</Button>
-            <Link href={`/admin/${kind}`} className={buttonVariants({ variant: "outline", size: "lg" })}>Cancel</Link>
+            <Link href={selfRegistration ? "/owner" : `/admin/${kind}`} className={buttonVariants({ variant: "outline", size: "lg" })}>Cancel</Link>
           </div>
         </form>
       </CardContent>

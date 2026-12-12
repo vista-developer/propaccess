@@ -14,15 +14,11 @@ export const roleHome: Record<Role, string> = {
   STAFF: "/admin",
   OWNER: "/owner",
   AGENT: "/agent",
-  SECURITY: "/security",
+  SECURITY: "/security/visits",
 };
 
 export function isRole(value: unknown): value is Role {
   return roles.some((role) => role === value);
-}
-
-export function passwordMinimum(role: Role) {
-  return role === "SUPER_ADMIN" ? 8 : 12;
 }
 
 export function portalDestination(role: Role, requested?: string) {

@@ -1,34 +1,41 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import type { RegistrationRow } from "@/app/(portal)/admin/[collection]/registration-list";
+import type { listOwnerProperties, listRegistry } from "@/lib/services/registration";
+import type { getDashboard } from "@/lib/services/dashboard";
 import type { RegistryKind } from "@/lib/validators/registration";
 import type { listAccessRequests, ownerVisitTimeline } from "@/lib/services/access";
-import type { ManagedUser } from "@/lib/services/users";
+import type { listUsers } from "@/lib/services/users";
 import type { OwnerProperty } from "@/components/shared/property-card";
 import type { NocRow } from "@/app/(portal)/noc-list";
 import type { nocStatuses } from "@/lib/validators/noc";
 
-export type RegistryQuery = { kind: RegistryKind; q: string; page: number };
-export type RegistryResult = { rows: RegistrationRow[]; hasNext: boolean; canRegister: boolean };
+export type RegistryQuery = { kind: RegistryKind | "users"; query: string; page: number };
+export type RegistryResult = Awaited<ReturnType<typeof listRegistry | typeof listUsers>>;
+export type OwnerPropertiesQuery = { viewerId: string; page: number; query: string };
 
 export const registryApi = createApi({
   reducerPath: "registryApi",
   tagTypes: ["Workflow", "Nocs"],
   baseQuery: fetchBaseQuery({ baseUrl: "/api", credentials: "same-origin" }),
   endpoints: (builder) => ({
+    dashboard: builder.query<Awaited<ReturnType<typeof getDashboard>>, string>({
+      query: () => "workspace/dashboard",
+      providesTags: ["Workflow"],
+      keepUnusedDataFor: 0,
+    }),
     registry: builder.query<RegistryResult, RegistryQuery>({
-      query: ({ kind, q, page }) => `registry/${kind}?${new URLSearchParams({ q, page: String(page) })}`,
+      query: ({ kind, query, page }) => `${kind === "users" ? "workspace" : "registry"}/${kind}?page=${page}&${query}`,
       keepUnusedDataFor: 60,
     }),
-    workflow: builder.query<Awaited<ReturnType<typeof listAccessRequests>>, { type: "requests" | "visits"; page: number }>({
-      query: ({ type, page }) => `workspace/${type}?page=${page}`,
+    // viewerId partitions cached visits. The server always derives ownership from the session.
+    workflow: builder.query<Awaited<ReturnType<typeof listAccessRequests>>, { type: "requests" | "visits"; query?: string; page: number; viewerId?: string }>({
+      query: ({ type, page, query }) => `workspace/${type}?page=${page}&${query ?? ""}`,
       providesTags: ["Workflow"],
       keepUnusedDataFor: 60,
     }),
-    users: builder.query<{ users: ManagedUser[]; nextPage: boolean }, { q: string; page: number }>({
-      query: ({ q, page }) => `workspace/users?${new URLSearchParams({ q, page: String(page) })}`,
+    ownerProperties: builder.query<Awaited<ReturnType<typeof listOwnerProperties>>, OwnerPropertiesQuery>({
+      query: ({ page, query }) => `workspace/properties?page=${page}&${query}`,
       keepUnusedDataFor: 60,
     }),
-    ownerProperties: builder.query<OwnerProperty[], void>({ query: () => "workspace/properties", keepUnusedDataFor: 60 }),
     ownerProperty: builder.query<{ property: OwnerProperty; timeline: Awaited<ReturnType<typeof ownerVisitTimeline>> }, { id: string; page: number }>({
       query: ({ id, page }) => `workspace/property?id=${encodeURIComponent(id)}&page=${page}`,
       keepUnusedDataFor: 60,
@@ -41,4 +48,4 @@ export const registryApi = createApi({
   }),
 });
 
-export const { useRegistryQuery, useWorkflowQuery, useUsersQuery, useOwnerPropertiesQuery, useOwnerPropertyQuery, useNocsQuery, usePrefetch } = registryApi;
+export const { useDashboardQuery, useRegistryQuery, useWorkflowQuery, useOwnerPropertiesQuery, useOwnerPropertyQuery, useNocsQuery, usePrefetch } = registryApi;

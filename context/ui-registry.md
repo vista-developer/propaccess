@@ -33,19 +33,25 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | SidebarNav (role-based) | all authenticated portals | ☑ |
 | PageHeader (portal top bar) | authenticated portals | ☑ |
 | Account menu | authenticated portals | ☑ |
-| StatCard | admin dashboard | ☐ |
+| PwaInstallPrompt | mobile sign-in and portals, with Android installation and iPhone or iPad home screen instructions | ☑ |
+| Offline page | service worker fallback with a retry link for disconnected page loads | ☑ |
+| StatCard | admin dashboard with pending review, properties, owners and today's check-ins | ☑ |
 | RequestStatusBadge (maps status to badge) | access requests and visits | ☑ |
-| DataList / ListRow | dashboard, lists | ☐ |
-| AccessRequestRow (with Approve / Reject and requester PIN) | agent, owner, and staff requests, visit lists | ☑ |
+| AdminDashboard, DashboardList and DashboardRow | staff overview with pending requests, upcoming arrivals and current visitors | ☑ |
+| AccessRequestRow and VisitPass | agent request cards, requester passes | ☑ |
+| RequestToolbar and RequestResults | admin and owner requests, admin, security and owner visits | ☑ |
 | AccessRequestForm | Agent, Owner, and Super Admin portals | ☑ |
 | DecisionDialog | staff request decisions | ☑ |
-| VisitDialog (PIN check-in and check-out) | staff and security visits | ☑ |
+| VisitDialog and VisitScanner | staff and security visits | ☑ |
 | VisitTimeline | owner property page | ☑ |
 | PageNav | request, visit, NOC, and owner history lists | ☑ |
-| PropertyCard | owner portal, properties | ☑ |
+| PropertyCard | owner property details | ☑ |
+| OwnerPropertiesClient | My Properties with ListToolbar, PageNav, desktop table and mobile cards | ☑ |
+| RegistrationStatusBadge | active and inactive status for My Properties and the admin lists | ☑ |
 | DocumentUploader | owner and property registration, access and NOC requests | ☑ |
-| RegistrationForm | owner and property management | ☑ |
-| RegistrationList | owner and property management | ☑ |
+| RegistrationForm | staff registration and owner self-registration of properties | ☑ |
+| ListToolbar | live search, filters and totals for Requests, Visits, Owners, Properties, My Properties and Users, with Export where permitted | ☑ |
+| RegistryClient and RegistrationList | Owners, Properties and Users management with responsive tables, mobile cards and status badges | ☑ |
 | NocForm | owner portal | ☑ |
 | NocList | owner and staff portals | ☑ |
 | NocWorkspace | owner and staff portals | ☑ |
@@ -60,9 +66,10 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 |---|---|---|
 | Login (`/`) | all | ☑ |
 | User management | SUPER_ADMIN | ☑ |
-| Admin dashboard | SUPER_ADMIN, STAFF | ☑ mock preview using stock Card, Badge, and Button variants |
+| Admin dashboard | SUPER_ADMIN, STAFF | ☑ live counts and links to filtered request and visit lists |
 | Access requests list and decision | STAFF, SUPER_ADMIN | ☑ |
 | Visits list and check-in | STAFF, SUPER_ADMIN, SECURITY | ☑ |
+| Visits list (read-only, own properties) | OWNER | ☑ |
 | Properties and owners | SUPER_ADMIN, STAFF | ☑ |
 | NOC review | STAFF, SUPER_ADMIN | ☑ |
 | Owner dashboard and property detail | OWNER | ☑ |
@@ -74,21 +81,27 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 
 The root route displays the sign-in screen and sends users with active sessions to their role's portal. Authenticated portals share a 240px desktop sidebar and mobile bottom navigation in `src/app/(portal)/layout.tsx`. Login and user management use the stock shadcn form controls and cards.
 
+WelcomeEmailStatus uses Badge and Button in the Super Admin user list. Active accounts with no successful welcome email can be sent an invitation. The HTML email follows VistaHR's account invitation layout with a PropAccess wordmark and setup button. The details in both HTML and plain text show only the sign-in email and link validity. Email colors use the light theme equivalents of primary, card, foreground, muted, muted foreground and border.
+
 Portal titles follow the current route in the sticky top bar. Navigation uses Lucide icons and the preset's primary colors for the current item. The compact account menu uses the stock DropdownMenu and includes Sign out.
+
+AdminDashboard refreshes every minute and on demand. Four square StatCards sit above lists of up to five pending requests, upcoming arrivals and current visitors. On-site visitors appear only when present, ordered by scheduled departure with overdue checkouts first. All times are in Dubai. Row links filter by status, date, building and unit.
 
 Protected page transitions keep the header and page frame visible. Each page wraps its own session and URL reads in a Suspense boundary with the portal skeleton so navigation between sibling pages can stream. The sidebar and account controls have their own loading boundaries.
 
 Sidebar links keep their navigation icons. The active highlight follows the current route, and loading states appear in the destination content.
 
-Owner and property lists display cached results while refreshing, with stock Skeleton placeholders for the first load and an inline retry on failure.
+Admin Owners, Properties and Users share the Requests and Visits toolbar, search as you type, removable filters, totals and PageNav. Tables switch to square cards below the large breakpoint. Each list filters by status, with property assignment for Owners, building and type for Properties, and role for Users. Filtered XLSX downloads include up to 10,000 results. Users and their exports are restricted to Super Admins. The lists retain cached results during refresh and offer an inline retry on failure.
 
 Request, visit, user, and owner property views also use cached Redux query results with loading and retry states.
 
-The user form shows the password minimum for the selected role. Super Admin requires 8 characters and other roles require 12.
+OptionalPasswordField uses Label, Input and Button with inline Generate and show/hide controls on the user and new owner forms. Generated passwords start visible. All roles use an 8-character minimum when setting a password, including email setup and recovery.
 
-Owner and property management use stock cards, inputs, selects, badges, and buttons. Registration forms share a document fieldset that lists active categories and existing attachments. The owner portal uses property cards with links to the assigned unit details.
+My Properties uses the same status, building and type filters as the admin property list. Owners can search by building, unit or type and open property details with View property. Add property remains available even when the list is empty.
 
-New owner account passwords require at least 8 characters. The form hint, native input minimum, and server validation use the same limit.
+Registration forms use aligned, square fields and a responsive document grid. The optional Other document name appears after selecting a valid file. The owner property form displays the signed-in owner and omits staff instructions and status controls.
+
+New owners can set their password from the welcome email. Linking an existing owner requires a blank password and keeps that account's credentials.
 
 The document fieldset previews selected images and the first page of selected PDFs in stock cards before saving. The file picker is hidden while a valid preview is selected. Images and PDF canvases fit within the muted thumbnail without cropping. A stock outline icon button with an X sits at the top right of each thumbnail and clears that file, restoring its picker. Each card retains a link to open the full file. New owner and property registration have no status selector and save as Active; edit forms retain the selector.
 
@@ -133,7 +146,21 @@ Visitor phone uses a searchable country picker styled with the form input and po
 
 The access request form reuses DocumentUploader for optional Emirates ID and passport files. Authorized staff see download links on the request row.
 
+NOC is temporarily hidden for all roles. The shared `nocEnabled` switch in `src/lib/features.ts` controls navigation, pages, actions, the API, NOC attachments and decision emails. The following NOC workflow is available when enabled.
+
 NOC requests use the portal top bar, stock status badges, and the shared pagination and document controls. Owners select a property and enter a request type and details. Staff review pending requests in a stock Dialog. The list shows the resulting status and any review notes.
 
-The requester’s approved card shows the visit PIN with a Lucide key icon and a stock outline Badge in Geist Mono. Check-in uses the existing Dialog with a labeled numeric PIN input and inline errors. The PIN input appears only for check-in.
+VisitPass shows the requester an eight-digit visit code and opens a Dialog with a downloadable QR pass. VisitDialog supports check-in from Visits or an individual request. VisitScanner reads QR passes locally with camera permission. Manual entry works without a camera. Staff confirm the matched visitor, property and ID before check-in.
 
+
+## Public authentication
+
+SignInForm uses Card, Label, Input and Button for sign-in, email recovery and password reset. The recovery link sits below the password input on the right. Password visibility uses Lucide Eye and EyeOff.
+
+## Access requests
+
+RequestResults displays a desktop Table and mobile cards for admin and owner requests. Both views use compact live search, a result count and removable filters. Only staff roles see decision controls, document links and XLSX export. The owner view shows a visit pass column only when the owner has an eligible pass on the page.
+
+RequestStatusBadge uses square, tinted badges and a text label for every access status. Mobile RequestResults groups the schedule, visitor and requester, files, and PIN or decision controls.
+
+Visits share the responsive layout with live search. Security opens directly to Visits with a fixed bottom “Scan or enter code” button, row actions and no navigation tabs, sidebar or filters. Other roles can filter by status, building and scheduled Dubai dates. Rows show arrival and departure times and outcome. Owners have read-only access at `/owner/visits`. Staff, Security and Super Admins can scan passes and check visitors in or out. Only Staff and Super Admins have XLSX export.

@@ -24,9 +24,24 @@ export const decisionSchema = z.object({
   path: ["reason"], message: "Enter a reason for rejection.",
 });
 
+const visitCode = z.string().regex(/^[0-9]{8}$/, "Enter the 8-digit visit code.");
+export const visitLookupSchema = z.object({ pin: visitCode, requestId: requestIdSchema.optional() });
+
+export function encodeVisitPass(requestId: string, pin: string) {
+  return `propaccess:v1:${requestId}:${pin}`;
+}
+
+const qrFields = z.tuple([z.literal("propaccess"), z.literal("v1"), requestIdSchema, visitCode]);
+
+export function parseVisitPass(text: string) {
+  if (text.length > 64) return null;
+  const result = qrFields.safeParse(text.split(":"));
+  return result.success ? { requestId: result.data[2], pin: result.data[3] } : null;
+}
+
 export const checkInSchema = z.object({
   requestId: requestIdSchema,
-  pin: z.string().regex(/^[0-9]{8}$/, "Enter the 8-digit visit PIN."),
+  pin: visitCode,
   visitorIdRef: z.string().trim().min(1, "Enter the visitor ID reference.").max(120),
   notes: z.string().trim().max(1000),
 });
@@ -41,3 +56,22 @@ export const requestStatusLabels = {
   PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected",
   CHECKED_IN: "Checked in", COMPLETED: "Completed", CANCELLED: "Cancelled", EXPIRED: "Expired",
 } as const;
+
+export const requestListSchema = agentRequestQuerySchema.extend({
+  q: z.string().trim().max(100).optional(),
+  building: z.string().trim().max(100).optional(),
+  status: z.enum(Object.keys(requestStatusLabels) as (keyof typeof requestStatusLabels)[]).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+}).refine(({ from, to }) => !from || !to || from <= to, "Invalid visit date range.");
+
+export type RequestFilters = Omit<z.infer<typeof requestListSchema>, "page" | "new">;
+
+export function visitStatuses(security: boolean) {
+  return security ? ["APPROVED", "CHECKED_IN"] as const : ["APPROVED", "CHECKED_IN", "COMPLETED"] as const;
+}
+
+export function visitListSchema(security: boolean) {
+  return requestListSchema.refine(({ status, new: create }) =>
+    !create && (!status || visitStatuses(security).some(value => value === status)), "Invalid visit status.");
+}

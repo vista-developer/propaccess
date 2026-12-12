@@ -22,7 +22,7 @@ Nobody enters a unit without a request, an approval, and a logged visit. The cli
 4. NOC submission with documents and an approval workflow.
 5. Audit log of every action.
 6. Notifications (email, WhatsApp later).
-7. A visit PIN for approved access requests.
+7. A downloadable QR pass and an eight-digit visit code for approved access requests.
 
 ## Later
 Smart lock integration, calendar view, agent license expiry checks, blacklist, reports, Arabic/English.

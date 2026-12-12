@@ -1,16 +1,25 @@
 import { z } from "zod";
-import { emailSchema } from "./auth";
+import { emailSchema, listSearchSchema, optionalPasswordSchema } from "./auth";
 
 export const registryKinds = ["owners", "properties"] as const;
 export type RegistryKind = (typeof registryKinds)[number];
 export const registryKindSchema = z.enum(registryKinds);
 export const registryIdSchema = z.uuid();
-export const registryQuerySchema = z.object({
+const registryFilters = listSearchSchema.extend({
   new: z.literal("1").optional(),
   edit: registryIdSchema.optional(),
-  q: z.string().trim().max(100).default(""),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  assignment: z.enum(["WITH", "WITHOUT"]).optional(),
+  building: z.string().trim().max(100).optional(),
+  type: z.string().trim().max(100).optional(),
 });
+export type RegistryFilters = z.infer<typeof registryFilters>;
+export const ownerPropertyListSchema = registryFilters.pick({
+  page: true, q: true, status: true, building: true, type: true,
+});
+export type PropertyFilters = z.infer<typeof ownerPropertyListSchema>;
+export const registryQuerySchema = (kind: RegistryKind) => registryFilters.refine(
+  filters => kind === "owners" ? !filters.building && !filters.type : !filters.assignment,
+);
 
 export const statusLabels = { ACTIVE: "Active", INACTIVE: "Inactive" } as const;
 const status = z.enum(["ACTIVE", "INACTIVE"]);
@@ -19,9 +28,7 @@ export const ownerSchema = z.object({
   email: emailSchema,
   phone: z.string().trim().max(40),
   details: z.string().trim().max(1000),
-  password: z.string().max(72).refine((value) => !value || (
-    value.length >= 8 && new TextEncoder().encode(value).length <= 72
-  ), "Use at least 8 characters and at most 72 bytes."),
+  password: optionalPasswordSchema,
   status,
 });
 export const propertySchema = z.object({
@@ -32,6 +39,7 @@ export const propertySchema = z.object({
   accessInstructions: z.string().trim().max(1000),
   status,
 });
+export const ownPropertySchema = propertySchema.pick({ building: true, unitNo: true, type: true });
 
 export const documentCategoryCode = z.string().regex(/^[A-Z0-9_]{1,60}$/);
 export const maxFileBytes = 5 * 1024 * 1024;

@@ -15,12 +15,12 @@ function hash(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function limitLogin(email: string) {
+export async function limitAttempts(email: string, purpose: "login" | "reset") {
   const db = getDb();
   const window = Math.floor(Date.now() / windowMs);
   const expiresAt = new Date((window + 1) * windowMs);
   const increment = (key: string) => {
-    const id = `${window}:${key}`;
+    const id = `${window}:${purpose}:${key}`;
     return db.authThrottle.upsert({
       where: { id },
       create: { id, expiresAt },
@@ -33,7 +33,7 @@ async function limitLogin(email: string) {
     lastThrottleCleanup = window;
   }
   if ((await increment("global")).attempts > 300) return false;
-  return (await increment(hash(email))).attempts <= 8;
+  return (await increment(hash(email))).attempts <= (purpose === "reset" ? 3 : 8);
 }
 
 async function issueTokens(userId: string, sessionId: string, role: Role, expiresAt: Date) {
@@ -50,7 +50,7 @@ async function issueTokens(userId: string, sessionId: string, role: Role, expire
 export type SessionTokens = Awaited<ReturnType<typeof issueTokens>>;
 
 export async function login(email: string, password: string) {
-  if (!(await limitLogin(email))) return { kind: "limited" } as const;
+  if (!(await limitAttempts(email, "login"))) return { kind: "limited" } as const;
   const db = getDb();
   const user = await db.user.findUnique({
     where: { email },

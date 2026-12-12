@@ -1,0 +1,67 @@
+﻿import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { lookupVisit } from "./access";
+import { visitPin } from "./visit-pass";
+
+vi.mock("server-only", () => ({}));
+const tx = vi.hoisted(() => ({
+  authSession: { findFirst: vi.fn() },
+  auditLog: { count: vi.fn(), create: vi.fn() },
+  accessRequest: { findMany: vi.fn(), findUnique: vi.fn() },
+  visit: { create: vi.fn() },
+}));
+vi.mock("../db", () => ({
+  getDb: () => ({ $transaction: (run: (client: typeof tx) => unknown) => run(tx) }),
+}));
+
+const actor = { role: "SECURITY", id: "guard", sessionId: "session" } as const;
+const id = "00000000-0000-4000-8000-000000000003";
+const other = "00000000-0000-4000-8000-000000000001";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("AUTH_SECRET", "test-phase-5-auth-secret-for-visit-pins");
+  tx.authSession.findFirst.mockResolvedValue({ id: actor.sessionId });
+  tx.auditLog.count.mockResolvedValue(0);
+  tx.accessRequest.findUnique.mockResolvedValue({ id, visitorName: "Visitor" });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+it("locates a visit by manual code across pages without creating a visit", async () => {
+  tx.accessRequest.findMany.mockResolvedValue([...Array(30).fill({ id: other }), { id }]);
+  expect(await lookupVisit(actor, { pin: visitPin(id) })).toMatchObject({ id });
+  expect(tx.accessRequest.findMany).toHaveBeenCalledWith({
+    where: {
+      status: "APPROVED", visit: null, startAt: { lte: expect.any(Date) }, endAt: { gte: expect.any(Date) },
+      property: { status: "ACTIVE", owner: { user: { status: "ACTIVE" } } },
+    },
+    select: { id: true },
+  });
+  expect(tx.accessRequest.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id } }));
+  expect(tx.visit.create).not.toHaveBeenCalled();
+});
+
+it("binds scanned codes to their request and logs incorrect codes without storing the code", async () => {
+  tx.accessRequest.findMany.mockResolvedValue([{ id }]);
+  const pin = visitPin(other);
+  await expect(lookupVisit(actor, { requestId: id, pin })).rejects.toThrow("No active visit");
+  expect(tx.accessRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id }) }));
+  expect(tx.auditLog.create).toHaveBeenCalledWith({
+    data: { action: "VISIT_PIN_REJECTED", entityType: "USER", entityId: actor.id, actorId: actor.id },
+  });
+  expect(tx.accessRequest.findUnique).not.toHaveBeenCalled();
+});
+
+it("does not choose a visit if the manual code is ambiguous", async () => {
+  tx.accessRequest.findMany.mockResolvedValue([{ id }, { id }]);
+  await expect(lookupVisit(actor, { pin: visitPin(id) })).rejects.toThrow("multiple visits");
+  expect(tx.accessRequest.findUnique).not.toHaveBeenCalled();
+});
+
+it("checks the verifier session and failed attempt limit before searching", async () => {
+  tx.authSession.findFirst.mockResolvedValueOnce(null);
+  await expect(lookupVisit(actor, { pin: visitPin(id) })).rejects.toThrow("session");
+  tx.auditLog.count.mockResolvedValue(10);
+  await expect(lookupVisit(actor, { pin: visitPin(id) })).rejects.toThrow("Too many");
+  expect(tx.accessRequest.findMany).not.toHaveBeenCalled();
+});

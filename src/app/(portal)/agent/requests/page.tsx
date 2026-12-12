@@ -25,5 +25,5 @@ async function PageContent({ searchParams }: { searchParams: Promise<Record<stri
     return properties.length ? <AccessRequestForm properties={properties} cancelHref="/agent/requests" />
       : <p className="text-sm text-muted-foreground">No active properties are available for requests.</p>;
   }
-  return <WorkflowListClient type="requests" page={query.page} href="/agent/requests" canCreate />;
+  return <WorkflowListClient type="requests" page={query.page} href="/agent/requests" role={agent.role} />;
 }
