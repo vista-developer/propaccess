@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { nocEnabled } from "../features";
-import { findDownloadableDocument, prepareDocuments } from "./documents";
+import { findDownloadableDocument, prepareAccessRequestDocuments, prepareDocuments } from "./documents";
 
 vi.mock("server-only", () => ({}));
 const findUnique = vi.hoisted(() => vi.fn());
@@ -13,6 +13,30 @@ it("ignores empty optional controls serialized by Server Actions", async () => {
   form.set("document:NOC", new File([], "blob", { type: "application/octet-stream" }));
   const documents = await prepareDocuments(form);
   expect(documents.map(({ metadata }) => metadata.categoryCode)).toEqual(["EMIRATES_ID"]);
+});
+
+it("requires a valid Emirates ID for new access requests, including when the file control is empty", async () => {
+  const form = new FormData();
+  await expect(prepareAccessRequestDocuments(form)).rejects.toMatchObject({ field: "documents" });
+  form.set("document:EMIRATES_ID", new File([], "blob", { type: "application/octet-stream" }));
+  await expect(prepareAccessRequestDocuments(form)).rejects.toMatchObject({ field: "documents" });
+  form.set("document:EMIRATES_ID", new File(["invalid"], "id.pdf", { type: "application/pdf" }));
+  await expect(prepareAccessRequestDocuments(form)).rejects.toMatchObject({ field: "documents" });
+  form.set("document:EMIRATES_ID", new File(["%PDF-1.7"], "id.pdf", { type: "application/pdf" }));
+  await expect(prepareAccessRequestDocuments(form)).resolves.toMatchObject([{ metadata: { categoryCode: "EMIRATES_ID" } }]);
+});
+
+it("rejects passport uploads on new requests only, even alongside a valid Emirates ID", async () => {
+  const form = new FormData();
+  const file = new File(["%PDF-1.7"], "sample.pdf", { type: "application/pdf" });
+  form.set("document:PASSPORT", file);
+  await expect(prepareAccessRequestDocuments(form)).rejects.toMatchObject({ field: "documents" });
+  await expect(prepareDocuments(form)).resolves.toHaveLength(1);
+  form.set("document:EMIRATES_ID", file);
+  await expect(prepareAccessRequestDocuments(form)).rejects.toMatchObject({ field: "documents" });
+  form.delete("document:PASSPORT");
+  form.append("document:EMIRATES_ID", file);
+  await expect(prepareAccessRequestDocuments(form)).rejects.toMatchObject({ field: "documents" });
 });
 
 it("allows NOC attachments only when enabled", async () => {

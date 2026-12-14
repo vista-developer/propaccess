@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { statusLabels, type RegistryKind } from "@/lib/validators/registration";
+import { registrationBuilding, statusLabels, type RegistryKind } from "@/lib/validators/registration";
 
 export type RegistrationState = { message?: string; fields?: Record<string, string> };
 export type RegistrationRecord = {
@@ -28,7 +28,7 @@ const ownerFields: RegistrationField[] = [
   { key: "phone", label: "Phone (optional)", type: "tel", max: 40 },
 ];
 const propertyFields: RegistrationField[] = [
-  { key: "building", label: "Building", type: "text", max: 120, placeholder: "e.g. Marina Gate" },
+  { key: "building", label: "Building", type: "text", max: 120 },
   { key: "unitNo", label: "Unit number", type: "text", max: 40, placeholder: "e.g. 2001-1" },
   { key: "type", label: "Property type", type: "text", max: 80, placeholder: "e.g. Apartment or villa" },
 ];
@@ -42,7 +42,9 @@ export function RegistrationForm({ kind, record, categories, owners, ownerName, 
   action: (state: RegistrationState, form: FormData) => Promise<RegistrationState>;
 }) {
   const [state, save, pending] = useActionState(action, {});
-  const [values, setValues] = useState(record?.values ?? {});
+  const [values, setValues] = useState<RegistrationRecord["values"]>(
+    record?.values ?? (kind === "properties" ? { building: registrationBuilding } : {}),
+  );
   const [status, setStatus] = useState(record?.status ?? "ACTIVE");
   const [ownerId, setOwnerId] = useState(record?.values.ownerId ?? null);
   const owner = kind === "owners";
@@ -64,7 +66,8 @@ export function RegistrationForm({ kind, record, categories, owners, ownerName, 
               <div className="grid min-w-0 gap-2" key={key}>
                 <Label htmlFor={key}>{label}</Label>
                 <Input id={key} name={key} type={type} maxLength={max} value={values[key] ?? ""}
-                  className="h-11 border-input px-3 focus-visible:border-ring"
+                  readOnly={key === "building" && !record}
+                  className="h-11 border-input px-3 read-only:bg-muted focus-visible:border-ring"
                   placeholder={placeholder}
                   required={key !== "phone" && (key !== "name" || !!record)}
                   aria-invalid={!!state.fields?.[key]} aria-describedby={state.fields?.[key] ? `${key}-error` : undefined}

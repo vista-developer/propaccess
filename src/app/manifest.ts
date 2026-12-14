@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "PropAccess",
     short_name: "PropAccess",
-    description: "Manage property access requests, visitor passes and visits.",
+    description: "Manage property access requests, agent passes and visits.",
     start_url: "/",
     scope: "/",
     display: "standalone",

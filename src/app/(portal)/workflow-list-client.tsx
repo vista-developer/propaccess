@@ -6,7 +6,6 @@ import { AccessRequestRow } from "@/components/shared/access-request-row";
 import { PageNav } from "@/components/shared/page-nav";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Toaster } from "@/components/ui/sonner";
 import type { Role } from "@/lib/auth/roles";
 import { useWorkflowQuery } from "@/store/registry-api";
 import { RequestToolbar } from "./admin/requests/request-toolbar";
@@ -29,7 +28,6 @@ export function WorkflowListClient({ type, page, href, query = "", role, viewerI
   const filterKey = new URLSearchParams(query);
   filterKey.delete("q");
   return <div className="grid min-w-0 grid-cols-1 gap-3">
-    {canManageVisits && <Toaster position="top-center" richColors />}
     {useTable ? <RequestToolbar key={filterKey.toString()} path={href} visits={visits} security={security}
       query={query} total={currentData?.total} canCreate={canCreate} canExport={staff} canManageVisits={canManageVisits} />
       : canCreate && <Link href={`${href}?new=1`} className={buttonVariants({ size: "lg", className: "justify-self-start" })}><Plus aria-hidden="true" /> New request</Link>}

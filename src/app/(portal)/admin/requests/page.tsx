@@ -3,6 +3,7 @@ import PortalPageSkeleton from "../../loading";
 import { AccessRequestForm } from "@/components/shared/access-request-form";
 import { requireRole } from "@/lib/auth/session";
 import { availableRequestProperties } from "@/lib/services/access";
+import { defaultRequestStart } from "@/lib/request-schedule";
 import { requestListSchema } from "@/lib/validators/access";
 import { notFound } from "next/navigation";
 import { WorkflowListClient } from "../../workflow-list-client";
@@ -22,7 +23,7 @@ async function PageContent({ searchParams }: { searchParams: Promise<Record<stri
   if (query.data.new === "1") {
     if (actor.role !== "SUPER_ADMIN") notFound();
     const properties = await availableRequestProperties(actor);
-    return properties.length ? <AccessRequestForm properties={properties} cancelHref="/admin/requests" />
+    return properties.length ? <AccessRequestForm properties={properties} initialStart={defaultRequestStart(new Date())} cancelHref="/admin/requests" />
       : <p className="text-sm text-muted-foreground">No active properties are available for requests.</p>;
   }
   const { page, ...filters } = query.data;

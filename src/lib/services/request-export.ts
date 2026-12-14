@@ -18,20 +18,20 @@ export async function exportRequests(actor: { id: string; role: Role }, filters:
     select: {
       property: { select: { building: true, unitNo: true } },
       requestedBy: { select: { name: true } },
-      visitorName: true, visitorPhone: true, status: true, startAt: true, endAt: true,
+      visitorName: true, visitorPhone: true, agentCompany: true, status: true, startAt: true, endAt: true,
       purpose: true, decisionReason: true, createdAt: true,
       visit: visits && { select: { checkInAt: true, checkOutAt: true, outcome: true } },
     },
   });
   if (rows.length > 10000) return Response.json({ error: "Narrow the filters." }, { status: 413 });
-  const headers = ["Building", "Unit", "Status", "Visitor", "Phone", "Requested by",
+  const headers = ["Building", "Unit", "Status", "Agent Name", "Agent Phone", "Agent Company", "Requested by",
     "Visit start", "Visit end", "Purpose",
     ...(visits ? ["Check-in", "Check-out", "Outcome"] : ["Decision reason", "Created"])];
   return workbookResponse(visits ? "Visits" : "Access requests", visits ? "visits" : "access-requests", headers,
-    [28, 14, 18, 28, 20, 28, 30, 30, 45, ...(visits ? [30, 30, 45] : [45, 30])],
+    [28, 14, 18, 28, 20, 30, 28, 30, 30, 45, ...(visits ? [30, 30, 45] : [45, 30])],
     rows.map(row => [
       row.property.building, row.property.unitNo, requestStatusLabels[row.status], row.visitorName,
-      row.visitorPhone, row.requestedBy.name, formatDateTime(row.startAt), formatDateTime(row.endAt),
+      row.visitorPhone, row.agentCompany, row.requestedBy.name, formatDateTime(row.startAt), formatDateTime(row.endAt),
       row.purpose, ...(visits ? [
         row.visit ? formatDateTime(row.visit.checkInAt) : null,
         row.visit?.checkOutAt ? formatDateTime(row.visit.checkOutAt) : null,

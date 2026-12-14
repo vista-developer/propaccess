@@ -59,6 +59,21 @@ export async function prepareDocuments(form: FormData) {
 
 type PreparedDocument = Awaited<ReturnType<typeof prepareDocuments>>[number];
 
+export async function prepareAccessRequestDocuments(form: FormData) {
+  const documents = await prepareDocuments(form);
+  const codes = documents.map(({ metadata }) => metadata.categoryCode);
+  if (!codes.includes("EMIRATES_ID")) {
+    throw new RegistrationError("Upload the agent's Emirates ID.", "documents");
+  }
+  if (codes.some(code => code !== "EMIRATES_ID" && !(nocEnabled && code === "NOC"))) {
+    throw new RegistrationError("This document category is unavailable for access requests.", "documents");
+  }
+  if (new Set(codes).size !== codes.length) {
+    throw new RegistrationError("Upload only one file per document type.", "documents");
+  }
+  return documents;
+}
+
 export async function documentCategories(entityType: DocumentEntity) {
   return getDb().documentCategory.findMany({
     where: { entityType, isActive: true },

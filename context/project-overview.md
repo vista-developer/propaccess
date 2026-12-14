@@ -32,7 +32,7 @@ Smart lock integration, calendar view, agent license expiry checks, blacklist, r
 
 ## Glossary
 - **NOC**: No Objection Certificate, requested by an owner for an action on a property (type decided with client).
-- **Access request**: an agent's request to visit a property at a given time with a named visitor.
+- An **access request** schedules a property visit for a named agent. The requester can include the agent’s phone and company.
 - **Visit**: the recorded physical visit that fulfils an approved request.
 
 ## Open questions for the client

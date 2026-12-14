@@ -1,4 +1,5 @@
-import { Building2, CalendarClock, Paperclip } from "lucide-react";
+import { Building2, CalendarClock } from "lucide-react";
+import { DocumentPreviewDialog } from "@/components/shared/document-preview-dialog";
 import { VisitPass } from "@/components/shared/visit-pass";
 import type { RequestRow } from "@/components/shared/access-request-row";
 import { RequestStatusBadge } from "@/components/shared/request-status-badge";
@@ -23,7 +24,7 @@ export function RequestResults({ rows, visits, canDecide, canManageVisits, canRe
         <TableHeader className="sr-only bg-muted/50 lg:not-sr-only">
           <TableRow>
             <TableHead className="pl-4">Property</TableHead>
-            <TableHead>Visitor</TableHead>
+            <TableHead>Agent</TableHead>
             <TableHead>{visits ? "Scheduled" : "Visit"}</TableHead>
             {visits && <TableHead>Check-in</TableHead>}
             <TableHead>{visits ? "Purpose & outcome" : ownerView ? "Purpose" : "Purpose & files"}</TableHead>
@@ -52,8 +53,9 @@ export function RequestResults({ rows, visits, canDecide, canManageVisits, canRe
                 <TableCell className="col-span-2 lg:max-w-52">
                   <div className="max-lg:grid max-lg:grid-cols-2 max-lg:gap-3">
                     <div>
-                      <p className="mb-1 text-xs text-muted-foreground lg:hidden">Visitor</p>
+                      <p className="mb-1 text-xs text-muted-foreground lg:hidden">Agent</p>
                       <p className="font-medium">{request.visitorName}</p>
+                      {request.agentCompany && <p className="text-xs text-muted-foreground">{request.agentCompany}</p>}
                       {request.visitorPhone && <p className="tabular-nums text-muted-foreground max-lg:text-xs">{request.visitorPhone}</p>}
                     </div>
                     <p className="max-lg:font-medium lg:mt-1 lg:text-xs lg:text-muted-foreground">
@@ -101,10 +103,7 @@ export function RequestResults({ rows, visits, canDecide, canManageVisits, canRe
                   {request.visit?.outcome && <p className="mt-1 text-xs text-muted-foreground">Outcome: {request.visit.outcome}</p>}
                   {request.decisionReason && <p className="mt-1 text-xs text-muted-foreground">Decision: {request.decisionReason}</p>}
                   {canDecide && request.documents.map(doc => (
-                    <a key={doc.id} href={"/api/documents/" + doc.id} className="mt-2 flex items-center gap-1.5 text-xs text-primary hover:underline max-lg:min-h-9 max-lg:border max-lg:px-2.5 max-lg:py-1.5 max-lg:font-medium">
-                      <Paperclip aria-hidden className="size-3.5 shrink-0" />
-                      <span className="min-w-0">{doc.label}{doc.fileName && " · " + doc.fileName}</span>
-                    </a>
+                    <DocumentPreviewDialog key={doc.id} attachment={doc} />
                   ))}
                 </TableCell>
                 <TableCell className="col-start-2 row-start-1 self-center justify-self-end lg:whitespace-nowrap">

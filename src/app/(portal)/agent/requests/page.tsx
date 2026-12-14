@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AccessRequestForm } from "@/components/shared/access-request-form";
 import { requireRole } from "@/lib/auth/session";
 import { availableRequestProperties } from "@/lib/services/access";
+import { defaultRequestStart } from "@/lib/request-schedule";
 import { WorkflowListClient } from "../../workflow-list-client";
 import { agentRequestQuerySchema } from "@/lib/validators/access";
 
@@ -22,7 +23,7 @@ async function PageContent({ searchParams }: { searchParams: Promise<Record<stri
   const query = parsed.data;
   if (query.new === "1") {
     const properties = await availableRequestProperties(agent);
-    return properties.length ? <AccessRequestForm properties={properties} cancelHref="/agent/requests" />
+    return properties.length ? <AccessRequestForm properties={properties} initialStart={defaultRequestStart(new Date())} cancelHref="/agent/requests" />
       : <p className="text-sm text-muted-foreground">No active properties are available for requests.</p>;
   }
   return <WorkflowListClient type="requests" page={query.page} href="/agent/requests" role={agent.role} />;

@@ -7,8 +7,8 @@ import type { Role } from "../auth/roles";
 import { requestWhere, visitWhere } from "./request-filters";
 import type { RequestFilters, checkInSchema, checkOutSchema, decisionSchema, requestSchema, rescheduleSchema } from "../validators/access";
 import { canCheckIn, canCheckOut, checkInWindow, getApprovalError } from "./access-policy";
-import { queueDecisionEmail } from "./decision-notification";
-import { prepareDocuments, registerDocuments, withStoredDocuments } from "./documents";
+import { queueDecisionEmail, queueRequestReviews } from "./decision-notification";
+import { prepareAccessRequestDocuments, registerDocuments, withStoredDocuments } from "./documents";
 import { RegistrationError } from "./registration-error";
 import { matchesVisitPin, visitPin } from "./visit-pass";
 
@@ -18,7 +18,7 @@ export class AccessError extends RegistrationError {}
 const propertySelect = { id: true, ownerId: true, building: true, unitNo: true, status: true, owner: { select: { user: { select: { status: true } } } } } as const;
 const pageSize = 30;
 const requestSelect = {
-  id: true, propertyId: true, agentId: true, requestedById: true, visitorName: true, visitorPhone: true,
+  id: true, propertyId: true, agentId: true, requestedById: true, visitorName: true, visitorPhone: true, agentCompany: true,
   startAt: true, endAt: true, purpose: true, status: true, decisionReason: true, createdAt: true, updatedAt: true,
   property: { select: { building: true, unitNo: true, status: true } },
   requestedBy: { select: { name: true, role: true } },
@@ -61,14 +61,17 @@ export async function listAccessRequests(actor: Actor, page: number, filters: Re
     }),
   ]);
   const visible = rows.slice(0, pageSize);
-  const documents = actor.role === "STAFF" || actor.role === "SUPER_ADMIN" ? await getDb().document.findMany({
+  const reviewer = actor.role === "STAFF" || actor.role === "SUPER_ADMIN";
+  const documents = reviewer ? await getDb().document.findMany({
     where: { entityType: "ACCESS_REQUEST", entityId: { in: visible.map((row) => row.id) }, storageKey: { not: null },
       ...(!nocEnabled && { categoryCode: { not: "NOC" } }) },
     select: { id: true, entityId: true, originalFileName: true, category: { select: { label: true } } },
   }) : [];
   const now = new Date();
+  const requester = actor.role === "OWNER" || actor.role === "AGENT";
   const passCandidates = visible.filter((row) =>
-    row.requestedById === actor.id && row.status === "APPROVED" && !row.visit && row.endAt > now);
+    (reviewer || (requester && row.requestedById === actor.id)) &&
+    row.status === "APPROVED" && !row.visit && row.endAt > now);
   const activeProperties = passCandidates.length ? await getDb().property.findMany({
     where: {
       id: { in: passCandidates.map((row) => row.propertyId) },
@@ -107,7 +110,7 @@ export async function ownerVisitTimeline(ownerId: string, propertyId: string, pa
   const rows = await getDb().visit.findMany({
     where: { accessRequest: { propertyId, property: { ownerId } } },
     select: { id: true, checkInAt: true, checkOutAt: true, outcome: true,
-      accessRequest: { select: { visitorName: true, requestedBy: { select: { name: true, role: true } } } } },
+      accessRequest: { select: { visitorName: true, agentCompany: true, requestedBy: { select: { name: true, role: true } } } } },
     orderBy: [{ checkInAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * pageSize, take: pageSize + 1,
   });
@@ -118,7 +121,7 @@ export async function createAccessRequest(actor: Actor, fields: z.infer<typeof r
   const startAt = new Date(fields.startAt);
   const endAt = new Date(fields.endAt);
   if (startAt <= new Date()) throw new AccessError("Choose a future start time.", "startAt");
-  const documents = await prepareDocuments(form);
+  const documents = await prepareAccessRequestDocuments(form);
   try {
     return await withStoredDocuments(documents, () => getDb().$transaction(async (tx) => {
       await assertActor(tx, actor, ["AGENT", "OWNER", "SUPER_ADMIN"]);
@@ -139,12 +142,13 @@ export async function createAccessRequest(actor: Actor, fields: z.infer<typeof r
       const request = await tx.accessRequest.create({ data: {
         propertyId: fields.propertyId, requestedById: actor.id,
         agentId: actor.role === "AGENT" ? actor.id : null, visitorName: fields.visitorName,
-        visitorPhone: fields.visitorPhone || null, startAt, endAt, purpose: fields.purpose,
+        visitorPhone: fields.visitorPhone, agentCompany: fields.agentCompany || null,
+        startAt, endAt, purpose: fields.purpose,
       } });
       await registerDocuments(tx, "ACCESS_REQUEST", request.id, actor.id, documents);
       await tx.auditLog.create({ data: { actorId: actor.id, action: "ACCESS_REQUEST_CREATED", entityType: "ACCESS_REQUEST", entityId: request.id,
         after: { propertyId: request.propertyId, requestedById: request.requestedById, agentId: request.agentId, startAt, endAt, status: request.status } } });
-      return request.id;
+      return { id: request.id, notificationIds: await queueRequestReviews(tx, actor, request.id) };
     }, { isolationLevel: "Serializable" }));
   } catch (error) { transactionError(error); }
 }

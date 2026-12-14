@@ -39,7 +39,7 @@ export function VisitDialog(props: Props) {
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader className="pr-8">
-          <DialogTitle>{checkout ? "Check out visitor" : "Check in visitor"}</DialogTitle>
+          <DialogTitle>{checkout ? "Check out agent" : "Check in agent"}</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
             {!quick && props.visitorName}{!quick && !checkout && " · "}
             {!checkout && "Scan the QR or submit the eight-digit code to check in immediately."}

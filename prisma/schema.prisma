@@ -137,6 +137,7 @@ model AccessRequest {
   requestedBy    User                @relation("AccessRequestRequester", fields: [requestedById], references: [id], onDelete: Restrict)
   visitorName    String
   visitorPhone   String?
+  agentCompany   String?
   visitorIdRef   String?
   startAt        DateTime            @db.Timestamptz(3)
   endAt          DateTime            @db.Timestamptz(3)

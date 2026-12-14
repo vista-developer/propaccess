@@ -39,7 +39,11 @@ export const propertySchema = z.object({
   accessInstructions: z.string().trim().max(1000),
   status,
 });
-export const ownPropertySchema = propertySchema.pick({ building: true, unitNo: true, type: true });
+export const registrationBuilding = "Amal - Port CIty";
+export const newPropertySchema = propertySchema.extend({
+  building: z.literal(registrationBuilding).default(registrationBuilding),
+});
+export const ownPropertySchema = newPropertySchema.pick({ building: true, unitNo: true, type: true });
 
 export const documentCategoryCode = z.string().regex(/^[A-Z0-9_]{1,60}$/);
 export const maxFileBytes = 5 * 1024 * 1024;

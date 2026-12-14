@@ -38,7 +38,7 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | StatCard | admin dashboard with pending review, properties, owners and today's check-ins | ☑ |
 | RequestStatusBadge (maps status to badge) | access requests and visits | ☑ |
 | AdminDashboard, DashboardList and DashboardRow | staff overview with pending requests, upcoming arrivals and current visitors | ☑ |
-| AccessRequestRow and VisitPass | agent request cards, requester passes | ☑ |
+| AccessRequestRow and VisitPass | agent request cards and visit passes for requesters, Staff and Super Admins | ☑ |
 | RequestToolbar and RequestResults | admin and owner requests, admin, security and owner visits | ☑ |
 | AccessRequestForm | Agent, Owner, and Super Admin portals | ☑ |
 | DecisionDialog | staff request decisions | ☑ |
@@ -50,7 +50,8 @@ Stock components that use `font-heading`, including CardTitle, inherit Geist fro
 | OwnerPropertiesClient | My Properties with ListToolbar, PageNav, desktop table and mobile cards | ☑ |
 | RegistrationStatusBadge | active and inactive status for My Properties and the admin lists | ☑ |
 | DocumentUploader | owner and property registration, access and NOC requests | ☑ |
-| RegistrationForm | staff registration and owner self-registration of properties | ☑ |
+| DocumentPreviewDialog and PdfPreview | saved owner, property and request attachments, shared PDF rendering | ☑ |
+| RegistrationForm | staff and owner property registration with a read-only “Amal - Port CIty” building field on new records | ☑ |
 | ListToolbar | live search, filters and totals for Requests, Visits, Owners, Properties, My Properties and Users, with Export where permitted | ☑ |
 | RegistryClient and RegistrationList | Owners, Properties and Users management with responsive tables, mobile cards and status badges | ☑ |
 | NocForm | owner portal | ☑ |
@@ -106,6 +107,8 @@ New owners can set their password from the welcome email. Linking an existing ow
 
 The document fieldset previews selected images and the first page of selected PDFs in stock cards before saving. The file picker is hidden while a valid preview is selected. Images and PDF canvases fit within the muted thumbnail without cropping. A stock outline icon button with an X sits at the top right of each thumbnail and clears that file, restoring its picker. Each card retains a link to open the full file. New owner and property registration have no status selector and save as Active; edit forms retain the selector.
 
+On Edit owner and Edit property, the full row of each available saved attachment opens DocumentPreviewDialog. The row shows the document label, filename and View action. Legacy entries without a stored file remain text only. Opening a preview leaves unsaved form edits intact.
+
 ### DocumentFileField
 
 File: `src/components/shared/document-uploader.tsx`
@@ -124,6 +127,8 @@ Pattern notes: Use the selected file as the thumbnail content, hide its picker u
 
 ### Phase 3 workflow components
 
+Review emails reuse the PropAccess invitation layout. They show the property, unit, agent details, requester, Dubai visit times and purpose. Review Request opens the matching request after sign-in, with an All requests link back to the full list. Decisions still require an authorized reviewer in the portal.
+
 Files: `src/components/shared/access-request-row.tsx`, `src/components/shared/request-status-badge.tsx`, `src/components/shared/visit-timeline.tsx`, `src/components/shared/page-nav.tsx`, `src/components/shared/access-request-form.tsx`, `src/app/(portal)/admin/requests/decision-dialog.tsx`, `src/app/(portal)/admin/visits/visit-dialog.tsx`
 Last updated: 2026-12-04
 
@@ -137,21 +142,29 @@ Last updated: 2026-12-04
 | Actions | stock primary `Button`, outline secondary and reject actions |
 | Focus | stock button and input focus states |
 
-Pattern notes: Keep page titles in the portal top bar. Show status as a text Badge, property and visitor details in each row, and keep action forms inside stock Dialogs. The same row serves agent requests and staff visit lists. Use `PageNav` for paginated workflow lists.
+Pattern notes: Keep page titles in the portal top bar. Show status as a text Badge, property and agent details in each row, and keep action forms inside stock Dialogs. The same row serves agent requests and staff visit lists. Use `PageNav` for paginated workflow lists.
 
 The shared access request form is reused by Agents, Owners, and Super Admins. Owner property choices and submissions are scoped to their own properties. Request rows display the requester's name where relevant.
 
+The portal layout hosts one top-center Sonner toaster for request submissions and visit check-ins. After the server saves a request, the form shows a success toast with the pending review status and returns to the request list. Validation errors stay inline.
+
+Start time defaults to the same minute tomorrow in Dubai and stays editable. Minus and plus icon buttons change Duration in 30-minute steps from 30 minutes to 2 hours. The calculated end date and time update below the controls.
+
 The approval dialog identifies expired windows and inactive properties or owner accounts. Super Admins can select Reschedule below the visit time on an unused pending or approved request. RescheduleDialog shows both dates and times in Dubai time and explains whether approval is still required.
 
-Visitor phone uses a searchable country picker styled with the form input and popover tokens. It defaults to the UAE and shows validation errors below the field.
+Agent Name and Agent Phone are required and share a row on wider screens. Agent Phone uses a searchable country picker that defaults to the UAE. A country code alone is invalid. Optional Agent Company spans the next row. Request and visit lists, the visit pass and owner history show the company when provided.
 
-The access request form reuses DocumentUploader for optional Emirates ID and passport files. Authorized staff see download links on the request row.
+The request and visit lists require the `20261214000000_access_request_agent_company` migration even when all existing requests have a blank company.
+
+The access request form uses DocumentUploader for one required Emirates ID file (PDF, JPG or PNG up to 5 MB). The passport control is removed for new requests. Authorized staff open existing attachments in DocumentPreviewDialog from the table or mobile cards. Images and PDF pages fit the dialog with zoom controls, page navigation for multi-page PDFs and an explicit download action.
 
 NOC is temporarily hidden for all roles. The shared `nocEnabled` switch in `src/lib/features.ts` controls navigation, pages, actions, the API, NOC attachments and decision emails. The following NOC workflow is available when enabled.
 
 NOC requests use the portal top bar, stock status badges, and the shared pagination and document controls. Owners select a property and enter a request type and details. Staff review pending requests in a stock Dialog. The list shows the resulting status and any review notes.
 
-VisitPass shows the requester an eight-digit visit code and opens a Dialog with a downloadable QR pass. VisitDialog opens the scanner directly from Visits or an individual visit. VisitScanner reads QR passes locally with camera permission. The button below the preview switches to manual entry in the same dialog. Manual entry also opens if the camera is unavailable. A valid pass immediately checks in the visitor, closes the dialog and shows a success toast with the visitor’s name.
+VisitPass shows the requester, Staff and Super Admins the same eight-digit visit code. Show QR opens a Dialog with the QR and code in a single PNG. Share pass opens the device share sheet to choose WhatsApp or another app. Download is available separately. If file sharing is unavailable, Open WhatsApp opens the agent’s chat when a valid phone number is available. The user attaches the downloaded PNG manually.
+
+VisitDialog opens the scanner directly from Visits or an individual visit. VisitScanner reads QR passes locally with camera permission. The button below the preview switches to manual entry in the same dialog. Manual entry also opens if the camera is unavailable. A valid pass immediately checks in the visitor, closes the dialog and shows a success toast with the visitor’s name.
 
 
 ## Public authentication
@@ -162,6 +175,6 @@ SignInForm uses Card, Label, Input and Button for sign-in, email recovery and pa
 
 RequestResults displays a desktop Table and mobile cards for admin and owner requests. Both views use compact live search, a result count and removable filters. Only staff roles see decision controls, document links and XLSX export. The owner view shows a visit pass column only when the owner has an eligible pass on the page.
 
-RequestStatusBadge uses square, tinted badges and a text label for every access status. Mobile RequestResults groups the schedule, visitor and requester, files, and PIN or decision controls.
+RequestStatusBadge uses square, tinted badges and a text label for every access status. Mobile RequestResults groups the schedule, agent and requester, files, and PIN or decision controls.
 
 Visits share the responsive layout with live search. Security opens directly to Visits with a fixed bottom “Scan or enter code” button, row actions and no navigation tabs, sidebar or filters. Other roles can filter by status, building and scheduled Dubai dates. The Check-in column and mobile card display the opening time until check-in, then highlight the actual arrival separately from the schedule. Completed visits retain the departure time and outcome. Owners have read-only access at `/owner/visits`. Staff, Security and Super Admins can scan passes and check visitors in or out. Only Staff and Super Admins have XLSX export.

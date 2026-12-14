@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "PropAccess",
   applicationName: "PropAccess",
-  description: "Manage property access requests, visitor passes and visits.",
+  description: "Manage property access requests, agent passes and visits.",
   appleWebApp: { capable: true, title: "PropAccess", statusBarStyle: "default" },
   icons: { apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
 };

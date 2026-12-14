@@ -3,6 +3,7 @@ import { parseReset } from "../auth/reset";
 import { managedUserSchema, passwordSchema } from "../validators/auth";
 import { login } from "./auth";
 import { deliverQueuedEmails } from "./decision-email";
+import { requestReviewType } from "./decision-notification";
 import { changePassword } from "./password-reset";
 import { saveRegistration } from "./registration";
 import { saveManagedUser } from "./users";
@@ -17,6 +18,7 @@ const db = vi.hoisted(() => ({
   authThrottle: { upsert: vi.fn(), deleteMany: vi.fn() },
   user: { findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
   owner: { create: vi.fn() },
+  accessRequest: { findUnique: vi.fn() },
   notification: { create: vi.fn(), update: vi.fn(), findMany: vi.fn() },
   auditLog: { create: vi.fn() },
   $executeRaw: vi.fn(), $queryRaw: vi.fn(),
@@ -130,6 +132,60 @@ it("keeps decision emails on the automatic retry path", async () => {
   expect((await deliverQueuedEmails(job.id)).sent).toBe(0);
   expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Access request approved" }));
   expect(db.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "EMAIL_NOTIFICATION_RETRY_SCHEDULED" }) });
+});
+
+const review = {
+  ...job, userId: user.id, user: { ...user, role: "STAFF" }, type: requestReviewType,
+  payload: { actorId: actor.id, requestId: crypto.randomUUID() },
+};
+const request = {
+  property: { building: "Marina Gate", unitNo: "2001-1" }, requestedBy: { name: "Sam Owner" },
+  visitorName: "Jamie Agent", visitorPhone: "+971501234567", agentCompany: "Vista Realty",
+  startAt: new Date("2099-12-15T19:30:00Z"), endAt: new Date("2099-12-15T20:30:00Z"),
+  purpose: "Viewing <script> & inspection",
+};
+
+it.each(["STAFF", "SUPER_ADMIN"])("sends the %s reviewer the specific request with Dubai dates", async role => {
+  db.notification.findMany.mockResolvedValue([{ ...review, user: { ...review.user, role } }]);
+  db.accessRequest.findUnique.mockResolvedValue(request);
+  expect(await deliverQueuedEmails(job.id)).toEqual({ configured: true, sent: 1 });
+  expect(db.accessRequest.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: review.payload.requestId, status: "PENDING", endAt: { gt: expect.any(Date) } },
+  }));
+  const message = sendMail.mock.calls[0][0];
+  expect(message.to).toBe(user.email);
+  expect(message.attachments).toBeUndefined();
+  expect(message.html).toContain("Viewing &lt;script&gt; &amp; inspection");
+  expect(message.html).not.toContain("<script>");
+  for (const body of [message.html, message.text]) {
+    for (const detail of ["Review Request", "Marina Gate", "2001-1", "Jamie Agent", "+971501234567", "Vista Realty",
+      "Sam Owner", "Dubai", "15 Dec 2099", "16 Dec 2099", "11:30", "12:30",
+      "https://portal.example.test/admin/requests?requestId=" + review.payload.requestId]) {
+      expect(body).toContain(detail);
+    }
+  }
+});
+
+it.each([["STAFF", "INACTIVE"], ["OWNER", "ACTIVE"], ["SECURITY", "ACTIVE"], ["AGENT", "ACTIVE"]])(
+  "skips queued reviews for a recipient who is now %s and %s", async (role, status) => {
+    db.notification.findMany.mockResolvedValue([{ ...review, user: { ...user, role, status } }]);
+    await deliverQueuedEmails(job.id);
+    expect(db.accessRequest.findUnique).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(db.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "EMAIL_NOTIFICATION_SKIPPED" }) });
+  },
+);
+
+it("retries SMTP failures and skips the alert if the request no longer needs review", async () => {
+  db.notification.findMany.mockResolvedValue([review]);
+  db.accessRequest.findUnique.mockResolvedValueOnce({ ...request, agentCompany: null }).mockResolvedValueOnce(null);
+  sendMail.mockRejectedValueOnce(new Error("SMTP unavailable"));
+  await deliverQueuedEmails(job.id);
+  await deliverQueuedEmails(job.id);
+  expect(sendMail).toHaveBeenCalledTimes(1);
+  expect(db.auditLog.create.mock.calls.map(([entry]) => entry.data.action)).toEqual([
+    "EMAIL_NOTIFICATION_RETRY_SCHEDULED", "EMAIL_NOTIFICATION_SKIPPED",
+  ]);
 });
 
 it("sends escaped HTML and a plain-text link valid for 48 hours and invalidated by password changes", async () => {

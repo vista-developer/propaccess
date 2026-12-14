@@ -2,15 +2,16 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
-import { Download, ExternalLink, Paperclip, X } from "lucide-react";
+import { PdfPreview } from "./pdf-preview";
+import { DocumentPreviewDialog } from "./document-preview-dialog";
+import { ExternalLink, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { documentTypes, maxFileBytes } from "@/lib/validators/registration";
 
-export type CategoryOption = { code: string; label: string };
+export type CategoryOption = { code: string; label: string; required?: boolean };
 export type ListedDocument = {
   id: string;
   label: string | null;
@@ -19,56 +20,7 @@ export type ListedDocument = {
   downloadable: boolean;
 };
 
-function PdfPreview({ file }: { file: File }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
-
-  useEffect(() => {
-    let active = true;
-    let loading: PDFDocumentLoadingTask | undefined;
-    let rendering: RenderTask | undefined;
-
-    async function drawFirstPage() {
-      const [pdfjs, buffer] = await Promise.all([import("pdfjs-dist"), file.arrayBuffer()]);
-      const canvas = canvasRef.current;
-      if (!active || !canvas) return;
-
-      pdfjs.GlobalWorkerOptions.workerSrc ||= new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).href;
-      loading = pdfjs.getDocument({ data: new Uint8Array(buffer), maxImageSize: 16_000_000, useWasm: false });
-      const document = await loading.promise;
-      const page = await document.getPage(1);
-      if (!active) return;
-
-      const original = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: 640 / Math.max(original.width, original.height) });
-      canvas.width = Math.max(1, Math.ceil(viewport.width));
-      canvas.height = Math.max(1, Math.ceil(viewport.height));
-      rendering = page.render({ canvas, viewport, annotationMode: pdfjs.AnnotationMode.DISABLE });
-      await rendering.promise;
-      if (active) setStatus("ready");
-    }
-
-    void drawFirstPage().catch(() => {
-      if (active) setStatus("unavailable");
-    });
-
-    return () => {
-      active = false;
-      rendering?.cancel();
-      void loading?.destroy().catch(() => undefined);
-    };
-  }, [file]);
-
-  return (
-    <div className="grid size-full place-items-center" aria-busy={status === "loading"}>
-      <canvas ref={canvasRef} role="img" aria-label={`Preview of ${file.name}`} hidden={status !== "ready"} className="max-h-full max-w-full object-contain" />
-      {status === "loading" && <p role="status" className="text-sm text-muted-foreground">Loading preview…</p>}
-      {status === "unavailable" && <p role="status" className="px-2 text-center text-sm text-muted-foreground">Preview unavailable. Open the file in a new tab.</p>}
-    </div>
-  );
-}
-
-function DocumentFileField({ code, label }: CategoryOption) {
+function DocumentFileField({ code, label, required }: CategoryOption) {
   const input = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<{ file: File; url?: string; error?: string }>();
   const url = selection?.url;
@@ -102,7 +54,7 @@ function DocumentFileField({ code, label }: CategoryOption) {
   return (
     <>
       <Label htmlFor={id}>{label}</Label>
-      <Input ref={input} id={id} name={`document:${code}`} type="file" accept={documentTypes.join(",")}
+      <Input ref={input} id={id} name={`document:${code}`} type="file" required={required} accept={documentTypes.join(",")}
         className="h-11 cursor-pointer truncate border-input py-0 pr-2 text-sm leading-11 text-muted-foreground file:mr-3 file:h-full file:cursor-pointer file:border-r file:border-input file:bg-muted file:px-3 file:text-foreground hover:file:bg-accent focus-visible:border-ring"
         hidden={!!url}
         aria-invalid={!!selection?.error} aria-describedby={selection?.error ? `${id}-error document-help` : "document-help"}
@@ -111,7 +63,7 @@ function DocumentFileField({ code, label }: CategoryOption) {
         <Card className="gap-0 overflow-hidden py-0">
           <div className="relative grid h-48 place-items-center bg-muted p-2">
             {pdf ? (
-              <PdfPreview key={url} file={selection.file} />
+              <PdfPreview key={url} file={selection.file} name={selection.file.name} />
             ) : (
               <Image src={url} alt={`Preview of ${selection.file.name}`} fill unoptimized className="object-contain p-2" />
             )}
@@ -157,15 +109,16 @@ export function DocumentUploader({ categories, documents, error }: {
       {documents.length > 0 && (
         <ul aria-label="Attached documents" className="divide-y">
           {documents.map((document) => (
-            <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" key={document.id}>
-              <span className="min-w-0 break-words">
-                {document.label || document.categoryLabel}
-                {document.fileName && <span className="block text-muted-foreground">{document.fileName}</span>}
-              </span>
-              {document.downloadable && (
-                <a className="inline-flex min-h-11 items-center gap-2 text-primary underline underline-offset-4" href={`/api/documents/${document.id}`}>
-                  <Download className="size-4" aria-hidden="true" /> Download <span className="sr-only">{document.fileName ?? document.categoryLabel}</span>
-                </a>
+            <li className="py-2 text-sm" key={document.id}>
+              {document.downloadable ? (
+                <DocumentPreviewDialog variant="row" attachment={{
+                  id: document.id, label: document.label || document.categoryLabel, fileName: document.fileName,
+                }} />
+              ) : (
+                <span className="[overflow-wrap:anywhere]">
+                  {document.label || document.categoryLabel}
+                  {document.fileName && <span className="block text-muted-foreground">{document.fileName}</span>}
+                </span>
               )}
             </li>
           ))}
@@ -174,12 +127,14 @@ export function DocumentUploader({ categories, documents, error }: {
       {categories.length > 0 && (
         <>
           <p id="document-help" className="text-sm text-muted-foreground">
-            Optional PDF, JPG, or PNG files. Up to 5 MB each and 10 MB per save.
+            {categories.some(({ required }) => required)
+              ? "Upload a PDF, JPG, or PNG file up to 5 MB."
+              : "Optional PDF, JPG, or PNG files. Up to 5 MB each and 10 MB per save."}
           </p>
-          <div className={`grid grid-cols-1 items-start gap-4 ${categories.length === 3 ? "@2xl:grid-cols-3" : "sm:grid-cols-2"}`}>
-            {categories.map(({ code, label }) => (
-              <div className="grid min-w-0 grid-cols-1 gap-2" key={code}>
-                <DocumentFileField code={code} label={label} />
+          <div className={`grid grid-cols-1 items-start gap-4 ${categories.length === 3 ? "@2xl:grid-cols-3" : categories.length > 1 ? "sm:grid-cols-2" : ""}`}>
+            {categories.map((category) => (
+              <div className="grid min-w-0 grid-cols-1 gap-2" key={category.code}>
+                <DocumentFileField {...category} />
               </div>
             ))}
           </div>

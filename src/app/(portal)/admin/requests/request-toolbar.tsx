@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { ListToolbar } from "@/components/shared/list-toolbar";
 import { buttonVariants } from "@/components/ui/button";
 import { requestStatusLabels, visitStatuses } from "@/lib/validators/access";
@@ -12,6 +12,11 @@ export function RequestToolbar({ query, total, canCreate, canExport, path, visit
   query: string; total?: number; canCreate: boolean; canExport: boolean; path: string; visits: boolean; security: boolean;
 }) {
   const noun = visits ? "visit" : "request";
+  if (!visits && new URLSearchParams(query).has("requestId")) {
+    return <Link href={path} className={buttonVariants({ variant: "outline", className: "justify-self-start" })}>
+      <ArrowLeft aria-hidden /> All requests
+    </Link>;
+  }
   const statuses: Record<string, string> = {
     ALL: "All statuses",
     ...(visits ? Object.fromEntries(visitStatuses(security).map(key => [key, requestStatusLabels[key]])) : requestStatusLabels),

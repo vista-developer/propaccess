@@ -34,7 +34,7 @@ function StatCard({ label, value, icon: Icon, tone }: {
 const lists = {
   pending: { title: "Pending requests", href: "/admin/requests?status=PENDING", empty: "No upcoming requests need review." },
   arrivals: { title: "Upcoming arrivals", href: "/admin/visits?status=APPROVED", empty: "No approved visits are coming up." },
-  onsite: { title: "On site now", href: "/admin/visits?status=CHECKED_IN", empty: "No visitors are checked in." },
+  onsite: { title: "On site now", href: "/admin/visits?status=CHECKED_IN", empty: "No agents are checked in." },
 };
 type ListKind = keyof typeof lists;
 

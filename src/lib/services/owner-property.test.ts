@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { ownPropertySchema } from "../validators/registration";
+import { newPropertySchema, ownPropertySchema, propertySchema, registrationBuilding } from "../validators/registration";
 import { saveRegistration } from "./registration";
 
 vi.mock("server-only", () => ({}));
@@ -14,7 +14,7 @@ vi.mock("../db", () => ({
 }));
 
 const actor = { id: "owner", sessionId: "session" };
-const fields = { building: "Marina Gate", unitNo: "201", type: "Apartment" };
+const fields = { building: registrationBuilding, unitNo: "201", type: "Apartment" } as const;
 const selection = { kind: "ownProperty", fields } as const;
 
 beforeEach(() => {
@@ -22,6 +22,19 @@ beforeEach(() => {
   tx.authSession.findFirst.mockResolvedValue({ id: actor.sessionId });
   tx.owner.findUnique.mockResolvedValue({ userId: actor.id });
   tx.property.create.mockResolvedValue({ id: "property", ownerId: actor.id, ...fields });
+});
+
+it("fixes the building for both registration paths and preserves existing buildings on edit", () => {
+  const input = {
+    unitNo: "201", type: "Apartment", ownerId: "00000000-0000-4000-8000-000000000001",
+    accessInstructions: "", status: "ACTIVE",
+  };
+  const existing = { ...input, building: "Marina Gate" };
+  for (const schema of [newPropertySchema, ownPropertySchema]) {
+    expect(schema.parse(input).building).toBe("Amal - Port CIty");
+    expect(schema.safeParse(existing).success).toBe(false);
+  }
+  expect(propertySchema.parse(existing).building).toBe("Marina Gate");
 });
 
 it("accepts only property details and binds the new record to the owner session", async () => {

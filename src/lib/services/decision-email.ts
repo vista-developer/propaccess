@@ -2,13 +2,14 @@ import "server-only";
 import { after } from "next/server";
 import nodemailer from "nodemailer";
 import { z } from "zod";
+import { Prisma } from "../../generated/prisma/client";
 import type { Role } from "../auth/roles";
 import { invitationHours, resetToken } from "../auth/reset";
 import { getDb } from "../db";
 import { nocEnabled } from "../features";
-import { decisionEmailPayload, decisionEmailTypes } from "./decision-notification";
+import { decisionEmailPayload, decisionEmailTypes, requestReviewType, reviewerRoles } from "./decision-notification";
 import { welcomeType } from "./welcome-notification";
-import { welcomeTemplate } from "./welcome-template";
+import { requestReviewTemplate, welcomeTemplate } from "./email-templates";
 
 const smtpConfig = z.object({
   host: z.string().trim().min(1),
@@ -28,14 +29,18 @@ const templates = {
 
 const welcomePayload = decisionEmailPayload.pick({ actorId: true });
 const maxAttempts = 5;
+const batchSize = 5;
 const accessRequestPaths: Partial<Record<Role, string>> = {
   AGENT: "/agent/requests", OWNER: "/owner/requests", SUPER_ADMIN: "/admin/requests",
 };
 
-export function scheduleEmail(id: string) {
+export function scheduleEmail(id: string | string[]) {
+  const ids = Array.isArray(id) ? id : [id];
   after(async () => {
-    try { await deliverQueuedEmails(id); }
-    catch { console.error("Could not process queued email."); }
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      try { await deliverBatch(ids.slice(offset, offset + batchSize)); }
+      catch { console.error("Could not process queued email."); }
+    }
   });
 }
 
@@ -70,18 +75,42 @@ async function welcomeMessage(userId: string, app: URL) {
   return { to: user.email, ...welcomeTemplate(user, link.href, invitationHours) };
 }
 
-export async function deliverQueuedEmails(id?: string) {
+async function requestReviewMessage(requestId: string, app: URL) {
+  if (process.env.NODE_ENV === "production" && app.protocol !== "https:") {
+    throw new Error("Review emails require an HTTPS application URL.");
+  }
+  const request = await getDb().accessRequest.findUnique({
+    where: { id: requestId, status: "PENDING", endAt: { gt: new Date() } },
+    select: {
+      property: { select: { building: true, unitNo: true } },
+      requestedBy: { select: { name: true } },
+      visitorName: true, visitorPhone: true, agentCompany: true,
+      startAt: true, endAt: true, purpose: true,
+    },
+  });
+  if (!request) return null;
+  const link = new URL("/admin/requests", app.origin);
+  link.searchParams.set("requestId", requestId);
+  return requestReviewTemplate(request, link.href);
+}
+
+export function deliverQueuedEmails(id?: string) {
+  return deliverBatch(id === undefined ? undefined : [id]);
+}
+
+async function deliverBatch(ids?: string[]) {
   const mailer = createMailer();
-  if (!mailer && !id) return { configured: false, sent: 0 };
+  if (!mailer && !ids) return { configured: false, sent: 0 };
   const db = getDb();
+  const targets = ids ? Prisma.sql`AND "id" IN (${Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`))})` : Prisma.empty;
   const claimed = await db.$queryRaw<{ id: string; lease: string }[]>`
     WITH ready AS (
       SELECT "id" FROM "Notification"
-      WHERE "emailNextAt" <= now() AND (${id ?? null}::uuid IS NULL OR "id" = ${id ?? null}::uuid)
+      WHERE "emailNextAt" <= now() ${targets}
         AND "emailSentAt" IS NULL AND (${Boolean(mailer)}::boolean OR "type" = ${welcomeType})
         AND (${nocEnabled}::boolean OR "type" NOT IN ('NOC_REQUEST_APPROVED', 'NOC_REQUEST_REJECTED'))
       ORDER BY "emailNextAt", "id"
-      LIMIT 5
+      LIMIT ${batchSize}
       FOR UPDATE SKIP LOCKED
     )
     UPDATE "Notification" AS job
@@ -98,10 +127,12 @@ export async function deliverQueuedEmails(id?: string) {
 
   const results = await Promise.all(jobs.map(async (job) => {
     const welcome = job.type === welcomeType;
-    const { actorId } = (welcome ? welcomePayload : decisionEmailPayload).parse(job.payload);
+    const request = welcome ? undefined : decisionEmailPayload.parse(job.payload);
+    const actorId = request?.actorId ?? welcomePayload.parse(job.payload).actorId;
     let result: "SENT" | "SKIPPED" | "FAILED" | "RETRY_SCHEDULED" = "SKIPPED";
     const attempts = job.emailAttempts + 1;
-    if (job.user.status === "ACTIVE") {
+    const review = job.type === requestReviewType;
+    if (job.user.status === "ACTIVE" && (!review || reviewerRoles.includes(job.user.role))) {
       try {
         if (!mailer) throw new Error("Email delivery is not configured.");
         const { transport, from, app } = mailer;
@@ -110,6 +141,12 @@ export async function deliverQueuedEmails(id?: string) {
           const message = await welcomeMessage(job.userId, app);
           if (message) {
             await transport.sendMail({ from, messageId, ...message });
+            result = "SENT";
+          }
+        } else if (review && request) {
+          const message = await requestReviewMessage(request.requestId, app);
+          if (message) {
+            await transport.sendMail({ from, messageId, to: job.user.email, ...message });
             result = "SENT";
           }
         } else {

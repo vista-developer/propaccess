@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { AccessError, checkInVisit, checkOutVisit, createAccessRequest, decideAccessRequest, rescheduleAccessRequest } from "@/lib/services/access";
 import { scheduleEmail } from "@/lib/services/decision-email";
@@ -23,14 +22,16 @@ function refreshWorkflows() {
   for (const path of ["/agent/requests", "/owner/requests", "/owner/visits", "/admin/requests", "/admin/visits", "/security/visits", "/owner"]) revalidatePath(path);
 }
 
-export async function createRequestAction(_state: WorkflowState, form: FormData): Promise<WorkflowState> {
+export async function createRequestAction(form: FormData): Promise<WorkflowState> {
   const actor = await getSession();
   if (!actor || !["AGENT", "OWNER", "SUPER_ADMIN"].includes(actor.role)) return { message: "This account cannot create access requests." };
   const parsed = requestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return invalid(parsed.error.issues);
-  try { await createAccessRequest(actor, parsed.data, form); } catch (error) { return failure(error); }
+  let created;
+  try { created = await createAccessRequest(actor, parsed.data, form); } catch (error) { return failure(error); }
+  if (created.notificationIds.length) scheduleEmail(created.notificationIds);
   refreshWorkflows();
-  redirect(actor.role === "OWNER" ? "/owner/requests" : actor.role === "SUPER_ADMIN" ? "/admin/requests" : "/agent/requests");
+  return { saved: true };
 }
 
 export async function rescheduleAction(form: FormData): Promise<WorkflowState> {
@@ -64,7 +65,7 @@ export async function checkInAction(form: FormData): Promise<{ visitorName: stri
   try {
     result = await checkInVisit(actor, parsed.data);
   } catch (error) {
-    return { error: error instanceof AccessError ? error.message : "Could not check in the visitor. Try again." };
+    return { error: error instanceof AccessError ? error.message : "Could not check in the agent. Try again." };
   }
   refreshWorkflows();
   return result;

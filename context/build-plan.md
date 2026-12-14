@@ -30,6 +30,7 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Owners can add active properties with optional uploads from My properties. Staff and owners share an aligned registration form. Owner registration checks for an existing building and unit, links the signed-in owner and audits creation.
 - ☑ Private document upload, contained PDF and image previews with thumbnail removal, and staff download on owner and property registration
 - ☑ New owner and property registration default to Active; status remains editable after registration
+- ☑ New properties registered by staff or owners use the fixed building name “Amal - Port CIty”. Editing an existing record keeps its saved building.
 - ☑ Add user and Register owner accept a blank password for email setup or a manually entered or generated password. Linking an existing owner preserves credentials.
 - ◐ Portal lists and owner property details use Redux Toolkit Query with authenticated API reads and sidebar prefetching; form data and account views remain server-rendered
 
@@ -37,8 +38,12 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Agent: create request, see status
 - ☑ Owner and Super Admin: create access requests; Owners see requests for their own properties
 - ☑ Request cards show the requester's name where relevant
-- ☑ Optional Emirates ID, passport and NOC uploads on access requests, with private staff access
-- ☑ Optional visitor phone includes a country picker, with validated international numbers saved in E.164 format
+- ☑ New access requests require one Emirates ID upload. Passport uploads are removed from this form. Existing documents remain private to authorized staff.
+- ☑ Staff and Super Admins can preview PDF and image attachments from access requests on desktop and mobile. Downloads require a separate click.
+- ☑ Edit owner and Edit property open saved documents in the same preview dialog and preserve unsaved form values.
+- ☑ Access requests require Agent Name and Agent Phone in E.164 format. Agent Company is optional. Requests and Visits support company search and include the company in XLSX exports.
+  Run `npm run db:migrate` against the development database before starting this version. Generating Prisma Client alone leaves the database schema unchanged.
+- ☑ New requests default to tomorrow at the current Dubai time. Duration starts at 30 minutes and increases in 30-minute steps up to 2 hours, with a live end-time preview and server validation.
 - ☑ Staff: approve or reject with reason, with specific approval messages for ended visits and inactive properties or owners
 - ☑ Super Admins can reschedule pending and approved requests before check-in. Changes preserve the decision and pass, record both schedules and reject stale edits.
 - ☑ QR and manual check-in open 30 minutes before the scheduled start and close at the scheduled end. Visits shows the opening time or the actual arrival alongside the schedule.
@@ -55,9 +60,10 @@ Status key: ☐ todo · ◐ in progress · ☑ done
 - ☑ Private document access and append-only audit records for submissions, uploads, and decisions
 
 ## Phase 5: Notifications and passes
+- ☑ The requester sees a one-time confirmation after submission. Active Super Admins and Staff receive individual review emails for new Owner and Agent requests, with a link to the specific request. Pending requests also appear on Overview and Access requests.
 - ☑ New active users and owners receive a welcome email with their sign-in email and a 48-hour password setup link. Both email formats omit the account role. Super Admins can check delivery and retry failed or unsent invitations in Users.
 - ☑ Email decisions for access and NOC requests, with an audited queue and retry worker
-- ☑ Approved requests show a requester-only eight-digit code and downloadable QR pass. Security, Staff and Super Admins open the camera directly in Visits, with manual entry in the same dialog and a success alert after check-in.
+- ☑ The requester, Staff and Super Admins can view, share or download the QR pass and eight-digit code for eligible approved requests. Native sharing supports choosing WhatsApp. Browsers without file sharing offer a download and a chat link when the agent phone is available. Security, Staff and Super Admins can scan or enter a code in Visits.
 - ☐ Configure live SMTP and schedule the email retry worker
 - ☐ WhatsApp notifications (optional)
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { optionalInternationalPhoneSchema } from "./phone";
+import { agentPhoneSchema } from "./phone";
+import { requestDurations } from "../request-schedule";
 
 export const requestIdSchema = z.uuid();
 export const workflowPageSchema = z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1) });
@@ -14,9 +15,15 @@ const scheduleSchema = z.object({
 
 export const requestSchema = scheduleSchema.safeExtend({
   propertyId: z.uuid("Choose a property."),
-  visitorName: z.string().trim().min(1, "Enter the visitor's name.").max(120),
-  visitorPhone: optionalInternationalPhoneSchema,
+  visitorName: z.string().trim().min(1, "Enter the agent's name.").max(120),
+  visitorPhone: agentPhoneSchema,
+  agentCompany: z.string().trim().max(120, "Use at most 120 characters for the agent company.").optional(),
   purpose: z.string().trim().min(1, "Enter the purpose of the visit.").max(500),
+}).refine(({ startAt, endAt }) => {
+  const duration = Date.parse(endAt) - Date.parse(startAt);
+  return requestDurations.some(({ minutes }) => duration === minutes * 60_000);
+}, {
+  path: ["endAt"], message: "Choose a duration from 30 minutes to 2 hours in 30-minute steps.",
 });
 
 const requestVersion = {
@@ -61,6 +68,7 @@ export const requestStatusLabels = {
 } as const;
 
 export const requestListSchema = agentRequestQuerySchema.extend({
+  requestId: requestIdSchema.optional(),
   q: z.string().trim().max(100).optional(),
   building: z.string().trim().max(100).optional(),
   status: z.enum(Object.keys(requestStatusLabels) as (keyof typeof requestStatusLabels)[]).optional(),

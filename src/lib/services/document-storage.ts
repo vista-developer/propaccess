@@ -60,16 +60,23 @@ export async function discardStoredDocument(storageKey: string) {
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }
 
-export async function downloadDocument(storageKey: string, filename: string, mimeType: string) {
+export async function downloadDocument(storageKey: string, filename: string, mimeType: string, preview = false) {
   const { provider, key } = backend(storageKey);
   const encodedName = encodeURIComponent(filename).replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16)}`);
-  const disposition = `attachment; filename="document"; filename*=UTF-8''${encodedName}`;
+  const disposition = `${preview ? "inline" : "attachment"}; filename="document"; filename*=UTF-8''${encodedName}`;
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+  const fileHeaders = { ...headers, "Content-Type": mimeType, "Content-Disposition": disposition };
   if (provider === "local") {
     const content = await readFile(/* turbopackIgnore: true */ localPath(key));
-    return new Response(content, { headers: { ...headers, "Content-Type": mimeType, "Content-Disposition": disposition } });
+    return new Response(content, { headers: fileHeaders });
   }
   const { client, bucket } = bucketConfig();
+  if (preview) {
+    // Keep preview fetches same-origin even for private buckets without browser CORS.
+    const { Body } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!Body) throw new Error("Missing document body.");
+    return new Response(Body.transformToWebStream(), { headers: fileHeaders });
+  }
   const url = await getSignedUrl(client, new GetObjectCommand({
     Bucket: bucket, Key: key, ResponseContentDisposition: disposition, ResponseContentType: mimeType,
     ResponseCacheControl: "private, no-store",

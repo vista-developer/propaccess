@@ -9,6 +9,7 @@ function contains(value: string) {
 export function requestWhere(actor: { role: Role; id: string }, filters: RequestFilters): Prisma.AccessRequestWhereInput {
   const { q, building, status, from, to } = filters;
   const where: Prisma.AccessRequestWhereInput = {};
+  if (filters.requestId) where.id = filters.requestId;
   if (actor.role === "AGENT") where.requestedById = actor.id;
   if (actor.role === "OWNER") where.property = { ownerId: actor.id };
   if (status) where.status = status;
@@ -22,7 +23,7 @@ export function requestWhere(actor: { role: Role; id: string }, filters: Request
   if (q) {
     const text = contains(q);
     where.OR = [
-      { visitorName: text }, { visitorPhone: text }, { purpose: text },
+      { visitorName: text }, { visitorPhone: text }, { agentCompany: text }, { purpose: text },
       { requestedBy: { name: text } }, { property: { building: text } }, { property: { unitNo: text } },
     ];
   }

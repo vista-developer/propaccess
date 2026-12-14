@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Toaster } from "@/components/ui/sonner";
 import { requireRole } from "@/lib/auth/session";
 import { roleHome, roles } from "@/lib/auth/roles";
 import { signOut } from "../(auth)/actions";
@@ -41,6 +42,7 @@ async function PortalHomeLink() {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <StoreProvider>
+      <Toaster position="top-center" richColors />
       <a href="#portal-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">Skip to content</a>
       <Suspense fallback={<aside data-sidebar aria-label="Loading navigation" className="peer fixed inset-x-0 bottom-0 z-40 h-16 border-t bg-sidebar lg:inset-y-0 lg:right-auto lg:h-auto lg:w-60 lg:border-t-0 lg:border-r" />}>
         <PortalSidebar />
